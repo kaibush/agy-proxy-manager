@@ -1,0 +1,11 @@
+[Unit]
+Description=Sync AGY profile usage to magpie every 30 seconds
+
+[Timer]
+OnBootSec=30s
+OnUnitInactiveSec=30s
+AccuracySec=5s
+Unit=agy-magpie-usage.service
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,15 @@
+[Unit]
+Description=Report native AGY profile usage to local magpie
+After=network.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/agy-proxy-manager/bin/sync-agy-magpie-usage.py --profiles-root /var/lib/agy-profiles --legacy-home /root --state /var/lib/agy-magpie-usage/state.json
+UMask=0077
+StateDirectory=agy-magpie-usage
+StateDirectoryMode=0700
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/var/lib/agy-magpie-usage
