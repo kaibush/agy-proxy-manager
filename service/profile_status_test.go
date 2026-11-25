@@ -1,10 +1,46 @@
 package service
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
+
+func TestReadProfileAccountExtractsMetadataWithoutSecrets(t *testing.T) {
+	dir := t.TempDir()
+	valid := filepath.Join(dir, "valid-token")
+	payload := `{"token":{"access_token":"secret-access","refresh_token":"secret-refresh"},"auth_method":"consumer","id_token_email":"alice@example.com","writer_id":"w1"}`
+	if err := os.WriteFile(valid, []byte(payload), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cred, email, method := readProfileAccount(valid)
+	if cred != "present" || email != "alice@example.com" || method != "consumer" {
+		t.Fatalf("unexpected metadata: cred=%q email=%q method=%q", cred, email, method)
+	}
+	encoded, err := json.Marshal(ProfileStatus{Credential: cred, AccountEmail: email, AuthMethod: method})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(encoded), "secret-access") || strings.Contains(string(encoded), "secret-refresh") {
+		t.Fatal("secret tokens leaked into ProfileStatus JSON")
+	}
+
+	malformed := filepath.Join(dir, "malformed-token")
+	if err := os.WriteFile(malformed, []byte("not-json"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cred, email, method = readProfileAccount(malformed)
+	if cred != "present" || email != "" || method != "" {
+		t.Fatalf("malformed token should stay present without metadata: %q %q %q", cred, email, method)
+	}
+
+	cred, email, method = readProfileAccount(filepath.Join(dir, "missing-token"))
+	if cred != "missing" || email != "" || method != "" {
+		t.Fatalf("missing token mismatch: %q %q %q", cred, email, method)
+	}
+}
 
 func TestProfileProcessesExcludeUpdaterAndSeparateHomes(t *testing.T) {
 	root := t.TempDir()

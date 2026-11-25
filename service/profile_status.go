@@ -2,7 +2,9 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -21,11 +23,60 @@ type ProfileStatus struct {
 	ControllerAvailable bool                `json:"controller_available"`
 	Listening           bool                `json:"listening"`
 	Credential          string              `json:"credential"`
+	AccountEmail        string              `json:"account_email,omitempty"`
+	AuthMethod          string              `json:"auth_method,omitempty"`
 	ProcessObservable   bool                `json:"process_observable"`
 	Sessions            int                 `json:"sessions"`
 	Daemons             int                 `json:"daemons"`
 	ProxyMismatches     int                 `json:"proxy_mismatches"`
 	RemoteControl       RemoteControlStatus `json:"remote_control"`
+}
+
+// readProfileAccount inspects only non-secret identity metadata (email & auth method)
+// from a profile's OAuth file; access/refresh tokens are intentionally never decoded.
+func readProfileAccount(tokenPath string) (credential, email, authMethod string) {
+	info, err := os.Stat(tokenPath)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return "missing", "", ""
+		}
+		return "unknown", "", ""
+	}
+	if !info.Mode().IsRegular() || info.Size() == 0 {
+		return "missing", "", ""
+	}
+	f, err := os.Open(tokenPath)
+	if err != nil {
+		return "present", "", ""
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, 64*1024))
+	if err != nil {
+		return "present", "", ""
+	}
+	var meta struct {
+		IDTokenEmail string `json:"id_token_email"`
+		AuthMethod   string `json:"auth_method"`
+	}
+	if json.Unmarshal(data, &meta) != nil {
+		return "present", "", ""
+	}
+	email = sanitizeIdentityField(meta.IDTokenEmail, 254)
+	authMethod = sanitizeIdentityField(meta.AuthMethod, 64)
+	return "present", email, authMethod
+}
+
+func sanitizeIdentityField(s string, maxLen int) string {
+	s = strings.TrimSpace(s)
+	if s == "" || len(s) > maxLen {
+		return ""
+	}
+	for _, r := range s {
+		if r < 0x20 || r == 0x7f {
+			return ""
+		}
+	}
+	return s
 }
 
 type profileProcess struct {
@@ -155,12 +206,8 @@ func (e *Engine) ProfileStatuses(ctx context.Context) ([]ProfileStatus, error) {
 			s.Listening = true
 			conn.Close()
 		}
-		info, err := os.Stat(filepath.Join(s.Home, ".gemini", "antigravity-cli", "antigravity-oauth-token"))
-		if err == nil && info.Mode().IsRegular() && info.Size() > 0 {
-			s.Credential = "present"
-		} else if err != nil && !os.IsNotExist(err) {
-			s.Credential = "unknown"
-		}
+		tokenPath := filepath.Join(s.Home, ".gemini", "antigravity-cli", "antigravity-oauth-token")
+		s.Credential, s.AccountEmail, s.AuthMethod = readProfileAccount(tokenPath)
 		for _, p := range processes {
 			if filepath.Clean(p.home) != s.Home {
 				continue

@@ -314,6 +314,7 @@ export function Nodes() {
               {(profiles.data || []).map((p) => (
                 <option key={p.name} value={p.name}>
                   {p.name} · {p.port}
+                  {p.account_email ? ` (${p.account_email})` : ""}
                 </option>
               ))}
             </select>
@@ -473,10 +474,14 @@ export function Nodes() {
                           key={p.name}
                           to="/profiles"
                           className="active-tag"
-                          title={t(
-                            "查看账号状态与修改出口",
-                            "View account status and edit endpoint",
-                          )}
+                          title={
+                            p.account_email
+                              ? `${p.account_email} · ${t("查看账号状态与修改出口", "View account status and edit endpoint")}`
+                              : t(
+                                  "查看账号状态与修改出口",
+                                  "View account status and edit endpoint",
+                                )
+                          }
                         >
                           {p.name} · {p.port}
                           {!p.controller_available
@@ -590,6 +595,7 @@ export function Nodes() {
                               disabled={assigned}
                             >
                               {p.name} · {p.port}
+                              {p.account_email ? ` (${p.account_email})` : ""}
                               {assigned ? t("（已使用）", " (assigned)") : ""}
                             </option>
                           );
@@ -705,31 +711,39 @@ export function Nodes() {
                   const checked = chosenProfiles.includes(p.name);
                   const disabled = p.credential !== "present" || busy;
                   return (
-                    <label
+                    <div
                       key={p.name}
                       className={`account-picker-pill ${checked ? "is-checked" : ""} ${disabled ? "is-disabled" : ""}`}
+                      title={p.account_email || undefined}
                     >
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        disabled={disabled}
-                        onChange={(e) =>
-                          setTestProfiles(
-                            e.target.checked
-                              ? [...chosenProfiles, p.name]
-                              : chosenProfiles.filter(
-                                  (name) => name !== p.name,
-                                ),
-                          )
-                        }
-                      />
-                      <span>
-                        {p.name}
-                        {p.credential !== "present"
-                          ? t("（请先登录）", " (sign in first)")
-                          : ""}
-                      </span>
-                    </label>
+                      <label className="account-picker-check">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          disabled={disabled}
+                          onChange={(e) =>
+                            setTestProfiles(
+                              e.target.checked
+                                ? [...chosenProfiles, p.name]
+                                : chosenProfiles.filter(
+                                    (name) => name !== p.name,
+                                  ),
+                            )
+                          }
+                        />
+                        <span>
+                          {p.name}
+                          {p.credential !== "present"
+                            ? t("（请先登录）", " (sign in first)")
+                            : ""}
+                        </span>
+                      </label>
+                      {p.account_email && (
+                        <span className="account-email-hint mono">
+                          {p.account_email}
+                        </span>
+                      )}
+                    </div>
                   );
                 })}
               </div>

@@ -83,3 +83,34 @@ test('shows per-profile local token counters and distinguishes missing usage',as
  await page.setViewportSize({width:390,height:844});
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
+
+test('shows logged-in account email and auth method across profile views without breaking verification labels',async({page})=>{
+ const profiles=[
+  {name:'agy1',port:7901,node:'Example / A',current_node:'Example / A',home:'/var/lib/agy-profiles/agy1',controller_available:true,listening:true,credential:'present',account_email:'alice.long.account@example.com',auth_method:'consumer',process_observable:true,sessions:1,daemons:0,proxy_mismatches:0},
+  {name:'agy2',port:7902,node:'Example / B',current_node:'Example / B',home:'/var/lib/agy-profiles/agy2',controller_available:true,listening:true,credential:'present',account_email:'bob@corp.example',auth_method:'enterprise',process_observable:true,sessions:0,daemons:0,proxy_mismatches:0},
+  {name:'agy3',port:7903,node:'',current_node:'REJECT',home:'/var/lib/agy-profiles/agy3',controller_available:true,listening:true,credential:'missing',process_observable:true,sessions:0,daemons:0,proxy_mismatches:0},
+ ];
+ await page.route('**/api/slots/status',route=>route.fulfill({json:profiles}));
+ await page.route('**/api/slots/usage',route=>route.fulfill({json:[{name:'agy1',status:'available',input:100,output:20,cache_read:0,cache_write:0,thinking:0,files:1,records:1,measured:1,missing:0,errors:0,duplicates:0,checked_at:'2026-11-25T08:00:00Z'}]}));
+ await page.reload();
+ await expect(page.getByText('alice.long.account@example.com',{exact:true})).toBeVisible();
+ await expect(page.getByText('个人版',{exact:true})).toBeVisible();
+ await expect(page.getByText('bob@corp.example',{exact:true})).toBeVisible();
+ await expect(page.getByText('企业版',{exact:true})).toBeVisible();
+ await expect(page.getByText('未登录',{exact:true})).toBeVisible();
+
+ await page.getByRole('link',{name:'AGY 账号',exact:true}).click();
+ const usage=page.locator('section').filter({has:page.getByRole('heading',{name:'Token 用量 · 本机历史',exact:true})});
+ await expect(usage.getByText('alice.long.account@example.com',{exact:true})).toBeVisible();
+
+ await page.setViewportSize({width:390,height:844});
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+ await page.setViewportSize({width:1280,height:800});
+
+ await page.getByRole('link',{name:'代理节点',exact:true}).click();
+ await page.getByRole('button',{name:'验证节点',exact:true}).click();
+ const dialog=page.getByRole('dialog');
+ await expect(dialog.getByText('bob@corp.example',{exact:true})).toBeVisible();
+ await dialog.getByLabel('agy2',{exact:true}).check();
+ await expect(dialog.getByLabel('agy2',{exact:true})).toBeChecked();
+});

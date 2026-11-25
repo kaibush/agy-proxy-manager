@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
-import { api } from "../api";
+import { api, type ProfileStatus } from "../api";
 import { useApp, timeLabel } from "../context";
 
 interface Usage {
@@ -28,6 +28,16 @@ export function ProfileUsage() {
     refetchInterval: 60000,
     staleTime: 30000,
   });
+  const statusQuery = useQuery({
+    queryKey: ["profile-status"],
+    queryFn: () => api<ProfileStatus[]>("/slots/status"),
+    staleTime: 5000,
+  });
+  const emailByName = new Map(
+    (statusQuery.data ?? [])
+      .filter((p) => p.account_email)
+      .map((p) => [p.name, p.account_email!]),
+  );
 
   const fmt = (n: number) =>
     new Intl.NumberFormat(lang === "zh" ? "zh-CN" : "en-US").format(n);
@@ -79,7 +89,14 @@ export function ProfileUsage() {
             return (
               <article className="profile-status-card" key={u.name}>
                 <div className="profile-card-head">
-                  <h3 className="mono">{u.name}</h3>
+                  <div className="profile-usage-title">
+                    <h3 className="mono">{u.name}</h3>
+                    {emailByName.get(u.name) && (
+                      <span className="usage-account-email mono">
+                        {emailByName.get(u.name)}
+                      </span>
+                    )}
+                  </div>
                   <small className={`badge ${statusTone}`}>
                     <span className="badge-dot" />
                     {u.status === "available"

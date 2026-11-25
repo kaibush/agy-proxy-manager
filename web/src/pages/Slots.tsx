@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Check, Plus, Shuffle, Trash2 } from "lucide-react";
-import { api, post } from "../api";
+import { api, post, type ProfileStatus } from "../api";
 import { useApp } from "../context";
 
 interface Slot {
@@ -16,6 +16,16 @@ export function Slots() {
     queryKey: ["slots"],
     queryFn: () => api<Slot[]>("/slots"),
   });
+  const statusQuery = useQuery({
+    queryKey: ["profile-status"],
+    queryFn: () => api<ProfileStatus[]>("/slots/status"),
+    staleTime: 5000,
+  });
+  const emailByName = new Map(
+    (statusQuery.data ?? [])
+      .filter((p) => p.account_email)
+      .map((p) => [p.name, p.account_email!]),
+  );
   const [draft, setDraft] = useState<Slot[] | null>(null);
   const rows = draft ?? query.data ?? [];
   const change = (index: number, patch: Partial<Slot>) =>
@@ -80,7 +90,17 @@ export function Slots() {
                   />
                 </label>
                 <label className="field slot-node-col">
-                  <span>{t("独立节点", "Selected node")}</span>
+                  <span className="slot-label-row">
+                    <span>{t("独立节点", "Selected node")}</span>
+                    {emailByName.get(slot.name) && (
+                      <span
+                        className="slot-account-hint mono"
+                        title={emailByName.get(slot.name)}
+                      >
+                        {emailByName.get(slot.name)}
+                      </span>
+                    )}
+                  </span>
                   <select
                     value={slot.node}
                     onChange={(e) => change(i, { node: e.target.value })}

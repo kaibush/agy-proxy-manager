@@ -141,6 +141,8 @@ export interface ProfileStatus {
   controller_available: boolean;
   listening: boolean;
   credential: string;
+  account_email?: string;
+  auth_method?: string;
   process_observable: boolean;
   sessions: number;
   daemons: number;

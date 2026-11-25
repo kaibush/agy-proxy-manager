@@ -8,6 +8,16 @@ import { PageTitle } from "../components/ui";
 import { Slots } from "./Slots";
 import { ProfileRemoteControl } from "./ProfileRemoteControl";
 
+function authMethodLabel(
+  method: string | undefined,
+  t: (zh: string, en: string) => string,
+) {
+  if (!method) return "";
+  if (method === "consumer") return t("个人版", "Consumer");
+  if (method === "enterprise") return t("企业版", "Enterprise");
+  return method;
+}
+
 export function ProfileOverview() {
   const { t } = useApp();
   const location = useLocation();
@@ -53,6 +63,7 @@ export function ProfileOverview() {
             const remoteRunning = p.remote_control?.state === "running";
             const active = p.sessions + p.daemons > 0 || remoteRunning;
             const observable = p.process_observable || remoteRunning;
+            const methodLabel = authMethodLabel(p.auth_method, t);
             return (
               <article className="profile-status-card" key={p.name}>
                 <div className="profile-card-head">
@@ -79,6 +90,31 @@ export function ProfileOverview() {
                 </div>
 
                 <dl className="kv-list">
+                  <div className="kv-row">
+                    <dt>{t("登录账号", "Account")}</dt>
+                    <dd className={p.account_email ? "kv-strong" : ""}>
+                      {p.account_email ? (
+                        <span className="account-identity">
+                          <code className="mono">{p.account_email}</code>
+                          {methodLabel && (
+                            <span className="auth-method-tag">
+                              {methodLabel}
+                            </span>
+                          )}
+                        </span>
+                      ) : p.credential === "present" ? (
+                        t(
+                          "已登录（未记录邮箱）",
+                          "Signed in (email unavailable)",
+                        )
+                      ) : p.credential === "missing" ? (
+                        t("未登录", "Not signed in")
+                      ) : (
+                        t("无法读取", "Unavailable")
+                      )}
+                    </dd>
+                  </div>
+
                   <div className="kv-row">
                     <dt>{t("实际使用节点", "Live node")}</dt>
                     <dd className="kv-strong">
