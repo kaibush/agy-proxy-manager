@@ -4,8 +4,6 @@ import { useQuery } from "@tanstack/react-query";
 import {
   Activity,
   ArrowDownUp,
-  ArrowRight,
-  Check,
   FileText,
   Layers3,
   Play,
@@ -49,28 +47,21 @@ export function Nodes() {
     refetchInterval: 5000,
   });
   const [exitFilter, setExitFilter] = useState("");
-  const [switchTarget, setSwitchTarget] = useState("");
-  const targetProfile = profiles.data?.find((p) => p.name === switchTarget);
-  const targetName = switchTarget || t("默认出口", "Default endpoint");
-  const targetSelected = (node: ProxyNode) =>
-    !switchTarget
-      ? node.selected
-      : !!targetProfile?.controller_available &&
-        targetProfile.current_node === node.key &&
-        targetProfile.node === node.key;
-  const switchNode = (node: ProxyNode) =>
-    act(
+  const switchNode = (node: ProxyNode, target: string) => {
+    const name =
+      target === "default"
+        ? t("默认出口", "Default endpoint")
+        : target.slice(5);
+    return act(
       () =>
-        switchTarget
-          ? post(`/slots/${encodeURIComponent(switchTarget)}/select`, {
+        target === "default"
+          ? post(`/nodes/${node.id}/select`)
+          : post(`/slots/${encodeURIComponent(name)}/select`, {
               node: node.key,
-            })
-          : post(`/nodes/${node.id}/select`),
-      t(
-        `${targetName} 已切换到 ${node.name}`,
-        `${targetName} switched to ${node.name}`,
-      ),
+            }),
+      t(`${name} 已切换到 ${node.name}`, `${name} switched to ${node.name}`),
     );
+  };
   const accountBindings = (node: ProxyNode) =>
     (profiles.isError ? [] : profiles.data || []).filter((p) =>
       p.controller_available
@@ -279,8 +270,8 @@ export function Nodes() {
       <div className="callout-box" style={{ marginBottom: 16 }}>
         <span>
           {t(
-            "先选择切换目标，再点击节点行中的按钮；只切换指定出口，其他账号不受影响。同一节点可绑定多个账号。",
-            "Choose a switch target, then use a node row button. Only that endpoint changes; other accounts are unaffected. Multiple accounts may share a node.",
+            "在节点行内选择“分配给出口…”，直接选择 agy1、agy2、agy3 或默认出口，选择后立即生效。只修改所选出口，同一节点可供多个账号使用。",
+            "Use “Assign to endpoint…” on a node row and choose an account or the default endpoint. Selection applies immediately to that endpoint only. Multiple accounts may share a node.",
           )}
         </span>
         <NavLink to="/profiles">
@@ -297,35 +288,6 @@ export function Nodes() {
       )}
 
       <section className="surface-card table-card">
-        <div
-          className="toolbar"
-          style={{ justifyContent: "flex-start", flexWrap: "wrap" }}
-        >
-          <label className="field" style={{ minWidth: 240 }}>
-            <span>{t("切换目标", "Switch target")}</span>
-            <select
-              aria-label={t("切换目标", "Switch target")}
-              value={switchTarget}
-              disabled={busy}
-              onChange={(e) => setSwitchTarget(e.target.value)}
-            >
-              <option value="">
-                {t("默认出口", "Default endpoint")} · {status?.port || 7900}
-              </option>
-              {(profiles.data || []).map((p) => (
-                <option key={p.name} value={p.name}>
-                  {p.name} · {p.port}
-                </option>
-              ))}
-            </select>
-          </label>
-          <span>
-            {t(
-              `下方按钮仅切换：${targetName}`,
-              `Row buttons switch only: ${targetName}`,
-            )}
-          </span>
-        </div>
         <div className="toolbar">
           <div className="search-field">
             <Search size={15} />
@@ -609,25 +571,46 @@ export function Nodes() {
                       >
                         <Activity size={15} />
                       </button>
-                      <button
-                        className={`button small ${targetSelected(node) ? "selected" : ""}`}
-                        disabled={
-                          busy ||
-                          targetSelected(node) ||
-                          (!!switchTarget &&
-                            (!targetProfile || profiles.isError))
-                        }
-                        onClick={() => switchNode(node)}
-                      >
-                        {targetSelected(node) ? (
-                          <Check size={13} />
-                        ) : (
-                          <ArrowRight size={13} />
+                      <select
+                        className="select-control node-assign"
+                        aria-label={t(
+                          `将 ${node.name} 分配给出口`,
+                          `Assign ${node.name} to endpoint`,
                         )}
-                        {targetSelected(node)
-                          ? t(`${targetName} 已选`, `${targetName} selected`)
-                          : t(`用于 ${targetName}`, `Use for ${targetName}`)}
-                      </button>
+                        value=""
+                        disabled={
+                          busy || profiles.isPending || profiles.isError
+                        }
+                        onChange={(e) => {
+                          if (e.target.value)
+                            void switchNode(node, e.target.value);
+                        }}
+                      >
+                        <option value="" disabled>
+                          {t("分配给出口…", "Assign to endpoint…")}
+                        </option>
+                        {(profiles.data || []).map((p) => {
+                          const assigned =
+                            p.controller_available &&
+                            p.current_node === node.key &&
+                            p.node === node.key;
+                          return (
+                            <option
+                              key={p.name}
+                              value={`slot:${p.name}`}
+                              disabled={assigned}
+                            >
+                              {p.name} · {p.port}
+                              {assigned ? t("（已使用）", " (assigned)") : ""}
+                            </option>
+                          );
+                        })}
+                        <option value="default" disabled={node.selected}>
+                          {t("默认出口", "Default endpoint")} ·{" "}
+                          {status?.port || 7900}
+                          {node.selected ? t("（已使用）", " (assigned)") : ""}
+                        </option>
+                      </select>
                       <button
                         className="button small danger"
                         aria-label={t(
