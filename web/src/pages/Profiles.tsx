@@ -1,3 +1,4 @@
+import { ProfileUsage } from "./ProfileUsage";
 import { useQuery } from "@tanstack/react-query";
 import { NavLink } from "react-router-dom";
 import { api, type ProfileStatus } from "../api";
@@ -149,6 +150,7 @@ export function Profiles() {
         )}
       />
       <ProfileOverview />
+      <ProfileUsage />
       <Slots />
     </>
   );

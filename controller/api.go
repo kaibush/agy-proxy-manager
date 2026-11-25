@@ -285,3 +285,12 @@ func (a *API) SelectSlot(c *gin.Context) {
 	}
 	c.JSON(200, gin.H{"ok": true})
 }
+
+func (a *API) ProfileUsages(c *gin.Context) {
+	rows, err := a.Engine.ProfileUsages(c.Request.Context())
+	if err != nil {
+		failure(c, err)
+		return
+	}
+	c.JSON(200, rows)
+}

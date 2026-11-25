@@ -43,6 +43,7 @@ func New(engine *service.Engine) (*gin.Engine, error) {
 	group.DELETE("/sources/:id", api.Remove)
 	group.GET("/slots", api.Slots)
 	group.GET("/slots/status", api.ProfileStatuses)
+	group.GET("/slots/usage", api.ProfileUsages)
 	group.PUT("/slots", api.SaveSlots)
 	group.POST("/slots/assign", api.AssignSlots)
 	group.POST("/slots/:name/select", api.SelectSlot)

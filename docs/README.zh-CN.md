@@ -164,3 +164,11 @@ API（使用现有管理器认证）：`GET /api/slots`、`PUT /api/slots`（完
 
 
 “验证节点”支持多选账号，每个账号创建独立任务，使用其 HOME/XDG 目录内的登录凭据以及临时节点代理端口，HTTP/HTTPS/ALL_PROXY 均指向测试节点。没有凭据的账号不能提交。所填模型需对所选账号可用；节点页保留各账号最近的验证状态，任务记录保留账号、模型和完整请求结果。旧结果没有账号信息，显示为默认/历史记录。API `POST /api/jobs` 可传 `profile: "agy2"`；不传时使用管理器默认账号。账号测试结果不会被另一个账号的测试覆盖；常规“验证”不切换日常出口，“优选”任务则会切换其指定账号的出口。
+
+### 查询各 Profile 的 token 用量
+
+打开 **AGY 账号 → Token 用量 · 本机历史**。输入、输出、缓存读取/写入及推理计数分别展示，每分钟刷新，也可手动刷新。管理器认证接口为 `GET /api/slots/usage`。
+
+统计只读打开各 Profile 的 `.gemini/antigravity-cli/conversations/*.db`，从 `gen_metadata.data` 中解析 `CortexStepGeneratorMetadata.chat_model → ChatModelMetadata.usage → ModelUsageStats`。这是当前本机 AGY 的内部 SQLite/Protobuf 格式，不是稳定的官方账单 API。不会同时累加 steps 中的镜像数据；有 provider/response/message ID 的记录按生成响应去重，无 ID 时每条生成记录统计一次。记录缺少计数或无法解析时会展示覆盖情况，不把读取失败标成零用量。不会返回提示词、对话正文、凭据或响应 ID。
+
+此统计包含保留在本机的迁移历史及节点验证请求，不能代表账号所有设备的总用量或剩余额度。同一个 Profile 换登录账号后，旧记录仍在该 Profile 内，无法自动按真实账号拆分。删除会话会减少统计；内部格式变化可能导致部分记录无法统计。模型对输入与缓存 token 的包含关系不同，所以保留原始独立计数，不给出盲目相加的“总 tokens”，也不将推理计数再次加到输出。需要官方配额时应以 AGY/Antigravity 官方账号页面为准，本功能不推算额度百分比。
