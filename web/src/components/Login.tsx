@@ -1,5 +1,14 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { ArrowRight, Loader2, ShieldCheck, Terminal } from "lucide-react";
+import {
+  ArrowRight,
+  Cpu,
+  Globe2,
+  Loader2,
+  ShieldCheck,
+  Sparkles,
+  Terminal,
+  Users,
+} from "lucide-react";
 import { api, post, ApiError } from "../api";
 import { type Translator } from "../context";
 import { Logo } from "./ui";
@@ -61,45 +70,80 @@ export function Login({ t, onLogin }: { t: Translator; onLogin: () => void }) {
   return (
     <div className="auth-stage">
       <aside className="auth-showcase" aria-hidden="true">
-        <div className="showcase-glow" />
+        <div className="showcase-orb orb-a" />
+        <div className="showcase-orb orb-b" />
+        <div className="showcase-orb orb-c" />
+
         <div className="showcase-top">
           <div className="showcase-brand">
             <Logo />
-            <span>AGY Proxy</span>
+            <span>AGY Proxy Manager</span>
           </div>
           <span className="showcase-pill">
-            <span className="pulse-dot live" />
-            Local Gateway
+            <Sparkles size={13} />
+            Multi-Account Gateway
           </span>
         </div>
 
         <div className="showcase-hero">
           <h2>
             {t(
-              "干净独立的代理出口，\n每个节点都经实测验证。",
-              "Isolated local exits,\nverified with real traffic.",
+              "多账号独立代理出口，\n每个节点都经真实验证。",
+              "Dedicated per-account exits,\nverified with real requests.",
             )}
           </h2>
           <p>
             {t(
-              "只为指定应用提供独立的 HTTP 与 SOCKS5 入口，自动过滤地区受限节点，完全不修改系统代理或 TUN 路由。",
-              "Dedicated local HTTP & SOCKS5 gateway for selected apps. Automatically filters restricted nodes without touching system proxy or TUN.",
+              "在单台主机上同时运行多个 AGY 账号，为每个账号绑定独立的 HTTP/SOCKS5 本地端口与优选节点，全程零系统代理与 TUN 路由侵入。",
+              "Run multiple AGY accounts concurrently on one host. Bind each account to its own local port and verified exit node with zero system proxy or TUN changes.",
             )}
           </p>
+
+          <div className="showcase-topology">
+            <div className="topo-row">
+              <span className="topo-badge">agy1 · :7901</span>
+              <span className="topo-line" />
+              <span className="topo-node">US · Los Angeles Direct</span>
+              <span className="topo-ms">88 ms</span>
+            </div>
+            <div className="topo-row">
+              <span className="topo-badge">agy2 · :7902</span>
+              <span className="topo-line" />
+              <span className="topo-node">SG · Singapore Equinix</span>
+              <span className="topo-ms">64 ms</span>
+            </div>
+            <div className="topo-row">
+              <span className="topo-badge">agy3 · :7903</span>
+              <span className="topo-line" />
+              <span className="topo-node">JP · Tokyo IIJ Relay</span>
+              <span className="topo-ms">52 ms</span>
+            </div>
+          </div>
         </div>
 
         <div className="showcase-chips">
           <div className="showcase-chip">
-            <strong>{t("端口隔离", "Port isolated")}</strong>
-            <span>{t("仅暴露本地代理端口", "Local HTTP & SOCKS5")}</span>
+            <Users size={16} />
+            <div>
+              <strong>{t("多账号并发隔离", "Multi-account isolation")}</strong>
+              <span>{t("独立 HOME 与专属端口", "Separate HOME & ports")}</span>
+            </div>
           </div>
           <div className="showcase-chip">
-            <strong>{t("真实请求验证", "Real verification")}</strong>
-            <span>{t("并发沙箱实测可用性", "Isolated concurrent probes")}</span>
+            <Cpu size={16} />
+            <div>
+              <strong>{t("真实请求验证", "Real CLI verification")}</strong>
+              <span>
+                {t("按账号并发沙箱实测", "Per-account sandbox probes")}
+              </span>
+            </div>
           </div>
           <div className="showcase-chip">
-            <strong>{t("零系统入侵", "Zero mutation")}</strong>
-            <span>{t("不改系统代理与 TUN", "No system proxy changes")}</span>
+            <Globe2 size={16} />
+            <div>
+              <strong>{t("热切换零中断", "Zero-downtime switch")}</strong>
+              <span>{t("单账号换节点不重启", "Hot-swap per account")}</span>
+            </div>
           </div>
         </div>
       </aside>
@@ -111,22 +155,24 @@ export function Login({ t, onLogin }: { t: Translator; onLogin: () => void }) {
             <span>AGY Proxy Manager</span>
           </div>
 
-          <h1>
-            {initialized === false
-              ? t("初始化管理员", "Create administrator")
-              : t("管理员登录", "Administrator login")}
-          </h1>
-          <p className="auth-lead">
-            {initialized === false
-              ? t(
-                  "首次使用，请创建管理员账号和密码。初始化令牌用于验证你拥有这台服务。",
-                  "Create your administrator account. The initialization token proves you own this service.",
-                )
-              : t(
-                  "登录以管理订阅、验证节点和代理设置。",
-                  "Sign in to manage subscriptions, nodes and proxy settings.",
-                )}
-          </p>
+          <div className="auth-header">
+            <h1>
+              {initialized === false
+                ? t("初始化管理员", "Create administrator")
+                : t("管理员登录", "Administrator login")}
+            </h1>
+            <p className="auth-lead">
+              {initialized === false
+                ? t(
+                    "首次使用，请创建管理员账号和密码。初始化令牌用于验证你拥有这台服务。",
+                    "Create your administrator account. The initialization token proves you own this service.",
+                  )
+                : t(
+                    "登录以管理多账号出口、订阅节点与并发验证任务。",
+                    "Sign in to manage multi-account exits, subscriptions, and verification tasks.",
+                  )}
+            </p>
+          </div>
 
           {initialized === null ? (
             <div className="auth-loading">

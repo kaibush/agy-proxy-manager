@@ -9,6 +9,7 @@ import {
   Loader2,
   Play,
   Plus,
+  Radio,
   ShieldCheck,
   Square,
   Zap,
@@ -49,8 +50,8 @@ export function Dashboard() {
       <PageTitle
         title={t("工作空间总览", "Workspace overview")}
         description={t(
-          "实时查看当前代理出口、优选节点与后台验证进度。",
-          "Monitor active exit quality, verified nodes, and background checks.",
+          "实时掌控多账号独立出口、实测节点延迟排行与后台验证流。",
+          "Monitor multi-account exits, verified latency rankings, and live verification streams.",
         )}
       >
         <button className="button" onClick={openImport}>
@@ -58,13 +59,19 @@ export function Dashboard() {
           {t("导入订阅", "Import subscription")}
         </button>
       </PageTitle>
-      <ProfileOverview />
 
       <section
         className="hero-spotlight"
         aria-label={t("默认出口连接", "Default connection")}
       >
         <div className="hero-glow" aria-hidden="true" />
+        <div className="hero-glow-secondary" aria-hidden="true" />
+        <div className="hero-radar" aria-hidden="true">
+          <Radio size={26} />
+          <span className="radar-ring ring-1" />
+          <span className="radar-ring ring-2" />
+        </div>
+
         <div className="hero-main">
           <div className="hero-status-row">
             <span className="hero-live-pill">
@@ -130,6 +137,8 @@ export function Dashboard() {
 
       <Stats />
 
+      <ProfileOverview />
+
       <div className="dashboard-grid">
         <section className="surface-card">
           <div className="card-head">
@@ -175,7 +184,9 @@ export function Dashboard() {
                     className={`ranked-row ${node.selected ? "is-active" : ""}`}
                     key={node.id}
                   >
-                    <span className="rank-pill mono">{index + 1}</span>
+                    <span className={`rank-pill rank-${index + 1} mono`}>
+                      {index + 1}
+                    </span>
                     <div className="ranked-node">
                       <strong>{node.name}</strong>
                       <small>{node.subscription}</small>

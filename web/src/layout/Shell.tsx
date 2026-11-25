@@ -1,13 +1,3 @@
-import { Profiles } from "../pages/Profiles";
-import { useEffect, useState } from "react";
-import {
-  NavLink,
-  Navigate,
-  Route,
-  Routes,
-  useLocation,
-} from "react-router-dom";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
   CheckCircle2,
@@ -18,9 +8,20 @@ import {
   Menu,
   Moon,
   Settings2,
+  Sparkles,
   Sun,
+  Users,
   X,
 } from "lucide-react";
+import { useEffect, useState } from "react";
+import {
+  NavLink,
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+} from "react-router-dom";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   api,
   apiURL,
@@ -44,6 +45,7 @@ import { Nodes } from "../pages/Nodes";
 import { Sources } from "../pages/Sources";
 import { ImportModal } from "../pages/ImportModal";
 import { Tasks } from "../pages/Tasks";
+import { Profiles } from "../pages/Profiles";
 import { SettingsPage } from "../pages/SettingsPage";
 
 export function Shell({
@@ -156,7 +158,7 @@ export function Shell({
     ["/nodes", Globe2, t("代理节点", "Proxy nodes")],
     ["/sources", Layers3, t("订阅管理", "Subscriptions")],
     ["/jobs", Activity, t("测试任务", "Tasks")],
-    ["/profiles", Activity, t("AGY 账号", "AGY accounts")],
+    ["/profiles", Users, t("AGY 账号", "AGY accounts")],
     ["/settings", Settings2, t("设置", "Settings")],
   ] as const;
 
@@ -182,13 +184,22 @@ export function Shell({
 
   return (
     <AppContext.Provider value={value}>
+      <div className="aurora-canvas" aria-hidden="true">
+        <span className="aurora-orb orb-1" />
+        <span className="aurora-orb orb-2" />
+        <span className="aurora-orb orb-3" />
+      </div>
+
       <div className={`app-shell ${mobile ? "mobile-open" : ""}`}>
         <aside className="sidebar">
           <div className="sidebar-brand">
             <Logo />
             <div className="brand-copy">
               <strong>AGY Proxy</strong>
-              <small>v{value.status?.version || "0.3.0"}</small>
+              <small>
+                <Sparkles size={10} aria-hidden="true" /> v
+                {value.status?.version || "0.3.0"}
+              </small>
             </div>
             <button
               className="icon-button mobile-only"
@@ -199,10 +210,16 @@ export function Shell({
             </button>
           </div>
 
+          <div className="nav-group-label" aria-hidden="true">
+            {t("控制台导航", "NAVIGATION")}
+          </div>
+
           <nav className="side-nav">
             {nav.map(([path, Icon, label]) => (
               <NavLink key={path} to={path} onClick={() => setMobile(false)}>
-                <Icon size={17} strokeWidth={1.85} aria-hidden="true" />
+                <span className="nav-icon-box" aria-hidden="true">
+                  <Icon size={17} strokeWidth={1.9} />
+                </span>
                 <span className="nav-text">{label}</span>
                 {path === "/jobs" && activeJobCount > 0 && (
                   <span className="nav-count mono" aria-hidden="true">
@@ -214,15 +231,17 @@ export function Shell({
           </nav>
 
           <div className="sidebar-footer">
-            <div className="gateway-pill">
+            <div
+              className={`gateway-pill ${value.status?.running ? "is-live" : ""}`}
+            >
               <div className="gateway-head">
                 <span className="gateway-title">
                   <span
                     className={`pulse-dot ${value.status?.running ? "live" : ""}`}
                   />
                   {value.status?.running
-                    ? t("本地入口运行中", "Gateway active")
-                    : t("本地入口已停止", "Gateway idle")}
+                    ? t("主代理入口在线", "Primary gateway online")
+                    : t("主代理入口待命", "Primary gateway idle")}
                 </span>
               </div>
               <div className="gateway-addr mono">
@@ -230,8 +249,8 @@ export function Shell({
               </div>
               <p className="gateway-note">
                 {t(
-                  "仅代理指定应用，不修改系统代理或 TUN",
-                  "Isolated local port. System proxy untouched.",
+                  "独立多端口分流 · 零系统代理入侵",
+                  "Multi-port routing · Zero system mutation",
                 )}
               </p>
             </div>
@@ -252,9 +271,17 @@ export function Shell({
               >
                 <Menu size={18} />
               </button>
-              <span className="topbar-title">
-                {current?.[2] || t("总览", "Overview")}
-              </span>
+              <div className="topbar-crumb">
+                <span className="crumb-root" aria-hidden="true">
+                  AGY Console
+                </span>
+                <span className="crumb-sep" aria-hidden="true">
+                  /
+                </span>
+                <span className="topbar-title">
+                  {current?.[2] || t("总览", "Overview")}
+                </span>
+              </div>
             </div>
 
             <div className="topbar-right">
@@ -320,8 +347,8 @@ export function Shell({
               <span>AGY Proxy Manager</span>
               <span>
                 {t(
-                  "独立出口 · 并发实测 · 零系统入侵",
-                  "Isolated exit · Concurrent verification · Zero system mutation",
+                  "多账号独立出口 · 并发实测 · 零系统入侵",
+                  "Multi-account isolated exits · Concurrent verification · Zero system mutation",
                 )}
               </span>
             </footer>

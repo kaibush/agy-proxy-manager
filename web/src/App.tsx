@@ -21,7 +21,7 @@ export default function App() {
     document.documentElement.dataset.theme = theme;
     localStorage.setItem("agy-theme", theme);
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute("content", dark ? "#0a0b0e" : "#f6f6f7");
+    if (meta) meta.setAttribute("content", dark ? "#06080f" : "#f4f6fb");
   }, [dark]);
 
   useEffect(() => {
@@ -40,10 +40,11 @@ export default function App() {
   if (auth === null)
     return (
       <div className="boot-screen">
+        <div className="aurora-canvas" aria-hidden="true" />
         <div className="boot-pill">
           <Logo />
           <Loader2 className="spin" size={16} />
-          <span>{t("正在连接服务…", "Connecting…")}</span>
+          <span>{t("正在连接控制台…", "Connecting to console…")}</span>
         </div>
       </div>
     );
@@ -59,7 +60,7 @@ export default function App() {
             {lang === "zh" ? "EN" : "中文"}
           </button>
           <button
-            className="icon-button"
+            className="icon-button glass-icon"
             onClick={() => setDark(!dark)}
             aria-label="Change theme"
           >

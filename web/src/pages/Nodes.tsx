@@ -267,24 +267,24 @@ export function Nodes() {
       </PageTitle>
 
       <Stats />
-      <div className="callout-box" style={{ marginBottom: 16 }}>
+      <div className="assign-banner">
         <span>
           {t(
             "在节点行内选择“分配给出口…”，直接选择 agy1、agy2、agy3 或默认出口，选择后立即生效。只修改所选出口，同一节点可供多个账号使用。",
             "Use “Assign to endpoint…” on a node row and choose an account or the default endpoint. Selection applies immediately to that endpoint only. Multiple accounts may share a node.",
           )}
         </span>
-        <NavLink to="/profiles">
+        <NavLink className="link-action" to="/profiles">
           {t("修改账号出口", "Manage account endpoints")} →
         </NavLink>
       </div>
       {profiles.isError && (
-        <p role="alert">
+        <div className="inline-error" role="alert" style={{ marginBottom: 14 }}>
           {t(
             "账号出口状态读取失败，当前无法判断账号绑定。",
             "Account endpoint status unavailable; bindings cannot be determined.",
           )}
-        </p>
+        </div>
       )}
 
       <section className="surface-card table-card">
@@ -707,38 +707,43 @@ export function Nodes() {
               if (await submitVerification()) setTestOpen(false);
             }}
           >
-            <fieldset className="field">
+            <fieldset className="field account-picker-fieldset">
               <legend>
                 {t("验证账号（可多选）", "Verification accounts (multiple)")}
               </legend>
-              {(profiles.data || []).map((p) => (
-                <label
-                  key={p.name}
-                  style={{
-                    display: "flex",
-                    gap: 8,
-                    alignItems: "center",
-                    marginTop: 8,
-                  }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={chosenProfiles.includes(p.name)}
-                    disabled={p.credential !== "present" || busy}
-                    onChange={(e) =>
-                      setTestProfiles(
-                        e.target.checked
-                          ? [...chosenProfiles, p.name]
-                          : chosenProfiles.filter((name) => name !== p.name),
-                      )
-                    }
-                  />
-                  {p.name}
-                  {p.credential !== "present"
-                    ? t("（请先登录）", " (sign in first)")
-                    : ""}
-                </label>
-              ))}
+              <div className="account-picker-grid">
+                {(profiles.data || []).map((p) => {
+                  const checked = chosenProfiles.includes(p.name);
+                  const disabled = p.credential !== "present" || busy;
+                  return (
+                    <label
+                      key={p.name}
+                      className={`account-picker-pill ${checked ? "is-checked" : ""} ${disabled ? "is-disabled" : ""}`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        disabled={disabled}
+                        onChange={(e) =>
+                          setTestProfiles(
+                            e.target.checked
+                              ? [...chosenProfiles, p.name]
+                              : chosenProfiles.filter(
+                                  (name) => name !== p.name,
+                                ),
+                          )
+                        }
+                      />
+                      <span>
+                        {p.name}
+                        {p.credential !== "present"
+                          ? t("（请先登录）", " (sign in first)")
+                          : ""}
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
               {profiles.data?.length === 0 && (
                 <small>
                   {t("使用管理器默认账号", "Uses manager default account")}
