@@ -17,12 +17,14 @@ type Engine struct {
 	Jobs     *Jobs
 	Ops      sync.Mutex
 	Events   *Events
+	Remote   *ProfileRemoteControl
 }
 
 func NewEngine(store *model.Store) *Engine {
 	core := &Core{Store: store}
 	e := &Engine{Store: store, Core: core, Importer: &Importer{Store: store, Core: core}, Events: NewEvents()}
 	e.Jobs = NewJobs(e)
+	e.Remote = newProfileRemoteControl(e)
 	return e
 }
 func (e *Engine) Mutate(fn func() error) error {

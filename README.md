@@ -11,6 +11,7 @@ A standalone proxy manager for Antigravity CLI: Go backend, embedded React dashb
 - Delete individual or selected nodes, remove subscriptions, and delete or clear finished task records. Deleting the final node stops the proxy; clearing task history preserves node results and active tasks. Subscription updates or reimports may restore deleted nodes.
 - Concurrent verification with isolated worker proxies, persistent jobs, progress updates and cancellation. Each verified node completes two real `hi` requests.
 - Switch nodes, start/stop the proxy, configure models and executables, and preserve the selected node across restarts.
+- Start, stop and restart each profile's AGY Remote Control service with a custom instance name. Independent boot-enabled systemd services continue after the desktop exits (root Linux host required; [usage](docs/README.zh-CN.md#在面板管理-agy-remote-control)).
 - Chinese/English responsive dashboard, dark mode, first-time administrator setup and account login and authenticated local controller.
 - Linux, Windows and macOS support; native startup installation and Docker deployment.
 

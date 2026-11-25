@@ -162,6 +162,18 @@ API（使用现有管理器认证）：`GET /api/slots`、`PUT /api/slots`（完
 
 节点列表的 **使用出口** 列分别标注默认端口和各账号绑定（如 `agy2 · 7902`），可按出口筛选，同一节点允许显示多个账号。账号绑定优先读取内核当前策略组，读取失败时只显示“已配置，状态未知”。绑定表示新连接的路由选择，不表示账号当前一定有流量。节点行内的“分配给出口…”可直接选择 agy1/agy2/agy3 或默认出口，选择后立即生效，无需预先设置全局目标；只更改所选出口，已使用该节点的出口标明“已使用”。同一节点可依次分配给多个出口，账号页也能管理。单账号切换接口为 `POST /api/slots/:name/select`，请求体为 `{"node":"订阅 / 节点名"}`。
 
+### 在面板管理 AGY remote-control
+
+打开 **AGY 账号 → 对应账号卡片 → 远程控制服务**。服务名称自动读取该 Profile 之前保存的名称；填入自定义名称后点击 **启动**，即可在 [Remote Control](https://antigravity.google.com) 按名称找到该实例。名称保存到各自 HOME 的 `.gemini/config/config.json` 中的 `userSettings.cliRemoteControlHostname`，其余插件、权限与用户设置保留。运行中修改名称，点击 **重启** 生效。
+
+此功能目前需要管理器在 **Linux 宿主机以 root 运行，并有系统级 systemd**；其他环境会显示不可用原因。先分别完成 Profile 登录、分配有效节点并启动代理。面板使用当前安装的 AGY `remote-control serve` 入口，分别生成 `agy-remote-agy1.service`、`agy-remote-agy2.service`、`agy-remote-agy3.service`，使用各自 HOME/XDG 与 HTTP/HTTPS/SOCKS 代理端口。AGY 原生 `remote-control start --name ...` 在 Linux 使用同一个用户服务名，因此面板采用独立系统服务，避免三个账号覆盖彼此以及桌面服务退出时被一起清理。
+
+**启动 / 重启**会启用该服务的开机启动，异常退出后自动重试。**停止**只停止对应远程后台服务并关闭其开机启动，保留登录凭据、名称、历史和其他交互会话。管理器或桌面重启不停止这些独立服务；服务器重启后会恢复已启用的服务。删除账号或修改 Profile 名称、端口前必须先停止其远程服务；日常换节点无需停止。页面每 5 秒更新本机服务状态，远程连接是否成功仍以 Remote Control 网站为准。
+
+已有命令行启动的 daemon 会显示“由命令行运行”，先通过原启动方式停止，再交由面板管理。接管后使用面板按钮或对应 `systemctl` 命令管理；`agyN remote-control status/stop` 仍查询 AGY 原生用户服务，不能代表面板的独立系统服务。需要排查时使用 `systemctl status agy-remote-agy2.service` 与 `journalctl -u agy-remote-agy2.service -n 50`。
+
+API 使用现有管理器认证及 Origin 检查：`POST /api/slots/:name/remote-control/start`、`restart`，请求体 `{"name":"我的服务名称"}`；`stop` 请求体 `{}`。结果以及 `GET /api/slots/status` 的 `remote_control` 字段返回名称、systemd unit、本机状态、管理归属、开机启动状态与不可用原因，不返回凭据或日志内容。启动请求失败会保留可检查的服务状态；配置加载失败会恢复原名称与配置。
+
 
 “验证节点”支持多选账号，每个账号创建独立任务，使用其 HOME/XDG 目录内的登录凭据以及临时节点代理端口，HTTP/HTTPS/ALL_PROXY 均指向测试节点。没有凭据的账号不能提交。所填模型需对所选账号可用；节点页保留各账号最近的验证状态，任务记录保留账号、模型和完整请求结果。旧结果没有账号信息，显示为默认/历史记录。API `POST /api/jobs` 可传 `profile: "agy2"`；不传时使用管理器默认账号。账号测试结果不会被另一个账号的测试覆盖；常规“验证”不切换日常出口，“优选”任务则会切换其指定账号的出口。
 

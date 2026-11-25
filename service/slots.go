@@ -67,6 +67,30 @@ func (e *Engine) setSlots(next []model.Slot) error {
 	for _, s := range old {
 		previous[s.Name] = s
 	}
+	// A running or boot-enabled daemon still uses its unit's original HOME and port.
+	for _, s := range old {
+		unchanged := false
+		for _, n := range next {
+			if n.Name == s.Name && n.Port == s.Port {
+				unchanged = true
+				break
+			}
+		}
+		if unchanged {
+			continue
+		}
+		_, home, err := e.Remote.profile(s.Name)
+		if err != nil {
+			continue
+		}
+		if _, err := e.Remote.unit(home, s.Name); os.IsNotExist(err) {
+			continue
+		}
+		state := e.Remote.Status(context.Background(), s.Name, home)
+		if state.State != "stopped" || state.Enabled {
+			return fmt.Errorf("请先停止 %s 的远程服务，再删除账号或修改名称、端口", s.Name)
+		}
+	}
 	structural := len(old) != len(next)
 	for _, s := range next {
 		if !regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9_-]{0,31}$`).MatchString(s.Name) || names[s.Name] {

@@ -1340,6 +1340,41 @@ pre {
 
 /* Tabular Endpoint Slots Editor */
 
+.profile-remote-control {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.profile-remote-head,
+.profile-remote-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.profile-remote-head {
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.profile-remote-head h4 {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.profile-remote-actions {
+  margin-top: 10px;
+}
+
+.profile-remote-link {
+  display: inline-flex;
+  gap: 5px;
+  margin-top: 10px;
+  font-size: 12px;
+}
+
 .slots-list {
   display: flex;
   flex-direction: column;

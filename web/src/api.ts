@@ -145,4 +145,15 @@ export interface ProfileStatus {
   sessions: number;
   daemons: number;
   proxy_mismatches: number;
+  remote_control?: RemoteControlStatus;
+}
+
+export interface RemoteControlStatus {
+  name: string;
+  unit: string;
+  state: string;
+  managed: boolean;
+  available: boolean;
+  enabled: boolean;
+  reason?: string;
 }

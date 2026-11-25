@@ -16,20 +16,22 @@ import (
 
 type ProfileStatus struct {
 	model.Slot
-	Home                string `json:"home"`
-	CurrentNode         string `json:"current_node"`
-	ControllerAvailable bool   `json:"controller_available"`
-	Listening           bool   `json:"listening"`
-	Credential          string `json:"credential"`
-	ProcessObservable   bool   `json:"process_observable"`
-	Sessions            int    `json:"sessions"`
-	Daemons             int    `json:"daemons"`
-	ProxyMismatches     int    `json:"proxy_mismatches"`
+	Home                string              `json:"home"`
+	CurrentNode         string              `json:"current_node"`
+	ControllerAvailable bool                `json:"controller_available"`
+	Listening           bool                `json:"listening"`
+	Credential          string              `json:"credential"`
+	ProcessObservable   bool                `json:"process_observable"`
+	Sessions            int                 `json:"sessions"`
+	Daemons             int                 `json:"daemons"`
+	ProxyMismatches     int                 `json:"proxy_mismatches"`
+	RemoteControl       RemoteControlStatus `json:"remote_control"`
 }
 
 type profileProcess struct {
 	home, proxy string
 	daemon      bool
+	cgroup      string
 }
 
 // Inspect only AGY processes, never return their environment or token contents.
@@ -92,7 +94,8 @@ func profileProcesses(procRoot, executable string) ([]profileProcess, bool) {
 		if proxy == "" {
 			proxy = env["https_proxy"]
 		}
-		rows = append(rows, profileProcess{home: env["HOME"], proxy: proxy, daemon: daemon})
+		cgroup, _ := os.ReadFile(filepath.Join(dir, "cgroup"))
+		rows = append(rows, profileProcess{home: env["HOME"], proxy: proxy, daemon: daemon, cgroup: string(cgroup)})
 	}
 	return rows, observable
 }
@@ -109,6 +112,10 @@ func (e *Engine) ProfileStatuses(ctx context.Context) ([]ProfileStatus, error) {
 	root := os.Getenv("AGY_PROFILES_ROOT")
 	if root == "" {
 		root = "/var/lib/agy-profiles"
+	}
+	root, err = filepath.Abs(root)
+	if err != nil {
+		return nil, err
 	}
 	executable, exeErr := cfg.Executable("agy")
 	if exeErr == nil {
@@ -165,6 +172,12 @@ func (e *Engine) ProfileStatuses(ctx context.Context) ([]ProfileStatus, error) {
 			}
 			if p.proxy != fmt.Sprintf("http://127.0.0.1:%d", slot.Port) {
 				s.ProxyMismatches++
+			}
+		}
+		s.RemoteControl = e.Remote.Status(ctx, slot.Name, s.Home)
+		for _, p := range processes {
+			if p.daemon && filepath.Clean(p.home) == s.Home && !managedRemoteProcess(slot.Name, p) && s.RemoteControl.State != "unknown" {
+				s.RemoteControl.State = "external"
 			}
 		}
 		result = append(result, s)

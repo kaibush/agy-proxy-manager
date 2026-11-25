@@ -47,6 +47,7 @@ func New(engine *service.Engine) (*gin.Engine, error) {
 	group.PUT("/slots", api.SaveSlots)
 	group.POST("/slots/assign", api.AssignSlots)
 	group.POST("/slots/:name/select", api.SelectSlot)
+	group.POST("/slots/:name/remote-control/:action", api.ProfileRemoteControl)
 	group.GET("/settings", api.Settings)
 	group.PUT("/settings", api.SaveSettings)
 	group.POST("/proxy/start", api.Start)

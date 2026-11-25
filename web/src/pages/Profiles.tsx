@@ -6,6 +6,7 @@ import { api, type ProfileStatus } from "../api";
 import { useApp } from "../context";
 import { PageTitle } from "../components/ui";
 import { Slots } from "./Slots";
+import { ProfileRemoteControl } from "./ProfileRemoteControl";
 
 export function ProfileOverview() {
   const { t } = useApp();
@@ -49,7 +50,9 @@ export function ProfileOverview() {
       ) : (
         <div className="profile-grid">
           {query.data?.map((p) => {
-            const active = p.sessions + p.daemons > 0;
+            const remoteRunning = p.remote_control?.state === "running";
+            const active = p.sessions + p.daemons > 0 || remoteRunning;
+            const observable = p.process_observable || remoteRunning;
             return (
               <article className="profile-status-card" key={p.name}>
                 <div className="profile-card-head">
@@ -64,10 +67,10 @@ export function ProfileOverview() {
                   </div>
 
                   <span
-                    className={`badge ${p.process_observable && active ? "good" : "neutral"}`}
+                    className={`badge ${observable && active ? "good" : "neutral"}`}
                   >
                     <span className="badge-dot" />
-                    {!p.process_observable
+                    {!observable
                       ? t("运行状态未知", "Process status unknown")
                       : active
                         ? t("AGY 运行中", "AGY running")
@@ -158,6 +161,7 @@ export function ProfileOverview() {
                     </span>
                   </div>
                 )}
+                {onProfilesPage && <ProfileRemoteControl profile={p} />}
               </article>
             );
           })}
@@ -176,8 +180,8 @@ export function ProfileOverview() {
       {onProfilesPage && (
         <p className="footnote-line">
           {t(
-            "端口监听不等于外网连通；AGY 未运行不影响登录凭据保存，执行 agy1 / agy2 / agy3 即可启动。",
-            "A listening port does not confirm internet connectivity. Stopped AGY retains its credentials; run agy1 / agy2 / agy3 to start.",
+            "远程服务状态反映本机后台进程；在 Remote Control 网站按服务名称连接。停止远程服务会保留登录凭据和交互会话。",
+            "Service status reflects the local daemon. Connect by instance name on the Remote Control website. Stopping preserves credentials and interactive sessions.",
           )}
         </p>
       )}
@@ -192,8 +196,8 @@ export function Profiles() {
       <PageTitle
         title={t("AGY 账号", "AGY accounts")}
         description={t(
-          "查看各账号实际出口、进程状态、本机 Token 统计与端口分配。",
-          "Inspect each account's live exit, runtime status, local token counters, and port bindings.",
+          "管理各账号远程控制服务，查看代理出口、进程状态与本机 Token 统计。",
+          "Manage Remote Control services and inspect account exits, runtime status, and local token counters.",
         )}
       />
       <ProfileOverview />

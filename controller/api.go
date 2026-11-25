@@ -271,6 +271,20 @@ func (a *API) ProfileStatuses(c *gin.Context) {
 	c.JSON(200, rows)
 }
 
+func (a *API) ProfileRemoteControl(c *gin.Context) {
+	var input service.RemoteControlInput
+	if c.ShouldBindJSON(&input) != nil {
+		failure(c, fmt.Errorf("无效的远程服务请求"))
+		return
+	}
+	status, err := a.Engine.Remote.Apply(c.Request.Context(), c.Param("name"), c.Param("action"), input)
+	if err != nil {
+		failure(c, err)
+		return
+	}
+	c.JSON(200, status)
+}
+
 func (a *API) SelectSlot(c *gin.Context) {
 	var input struct {
 		Node string `json:"node"`
