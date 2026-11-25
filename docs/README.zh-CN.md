@@ -173,22 +173,16 @@ API（使用现有管理器认证）：`GET /api/slots`、`PUT /api/slots`（完
 
 此统计包含保留在本机的迁移历史及节点验证请求，不能代表账号所有设备的总用量或剩余额度。同一个 Profile 换登录账号后，旧记录仍在该 Profile 内，无法自动按真实账号拆分。删除会话会减少统计；内部格式变化可能导致部分记录无法统计。模型对输入与缓存 token 的包含关系不同，所以保留原始独立计数，不给出盲目相加的“总 tokens”，也不将推理计数再次加到输出。需要官方配额时应以 AGY/Antigravity 官方账号页面为准，本功能不推算额度百分比。
 
-### magpie 在迁移 Profile 后没有新增用量
+### magpie 多账号用量插件
 
-当前 magpie 的原生 AGY 采集器只读它自身 HOME 下的 `.gemini/antigravity-cli/brain`，因此迁移到独立 HOME 后，新请求不会自动进入该采集器。本仓库提供 `scripts/sync-agy-magpie-usage.py`，通过 magpie 自带的本机接口 `POST /v1/magpie/usage/requests` 补录并持续上报。
+迁移到独立 HOME 后，magpie 的原生采集器仍只读取它原先的 HOME。现在使用本仓库的 **AGY 多账号用量** 插件接入三个 Profile：
 
 ```bash
-python3 scripts/sync-agy-magpie-usage.py --dry-run
-python3 scripts/sync-agy-magpie-usage.py
-# 本机 root 安装（其他用户或端口请先修改 unit 的 ExecStart）
-install -m 755 scripts/sync-agy-magpie-usage.py /opt/agy-proxy-manager/bin/
-install -m 644 scripts/systemd/agy-magpie-usage.{service,timer} /etc/systemd/system/
-systemctl daemon-reload
-systemctl enable --now agy-magpie-usage.timer
+magpie plugin add /绝对路径/agy-proxy-manager/plugins/magpie-agy-usage
 ```
 
-默认扫描 `/var/lib/agy-profiles/*`，与 `/root` 的原始 AGY 日志对照，按会话 UUID + step_index 排除原生采集器已能看到的历史。原目录不可读时停止上报，不把旧历史重新灌入。新请求以 `agy1/agy2/agy3` 为 Agent、`reported` 为来源展示；在 magpie 请求页选择“全部”或“上报”来源并按账号筛选，旧的“Antigravity CLI”筛选只会显示原目录历史。这些请求未经过 magpie 网关，所以不应期待它们出现在“经过 magpie”分类。
+在 magpie 侧栏打开“AGY 多账号用量”，可查看同步状态、手动同步及暂停/恢复。采集代码直接运行在 magpie 插件宿主中，关闭插件即停止，不再依赖 systemd 同步任务。具体安装、配置及状态迁移见 [插件说明](../plugins/magpie-agy-usage/README.md)。
 
-脚本每 30 秒由 timer 运行，只上报已完成的模型请求中的时间、模型、计数和会话标识，不发送提示词、回复、思考正文或凭据，不修改账号数据，也不伪造首字耗时、速度、失败请求或实际扣费。费用由 magpie 根据模型价格估算。稳定请求 ID 由 Profile、会话和步骤生成，magpie 接口会跨重启去重；本地 `/var/lib/agy-magpie-usage/state.json` 记录已确认的上报，网络失败重试不会重复统计。没有新调用的账号不会凭空产生记录。
+请求通过 magpie 官方用量上报接口写入，以 agy1/agy2/agy3 为 Agent；在请求页选择“全部”或“上报”来源。三个账号的 HOME 保持独立，旧原生历史会排除，已上报记录沿用原请求 ID 去重。不会发送对话正文或凭据，也不伪造首字耗时及速度。费用仍由 magpie 根据模型估算。
 
-这仅为不支持多 HOME 原生采集的 magpie 提供兼容上报。若日后改成原生扫描这些目录，应先停用 timer 并规划历史去重。查看同步状态：`systemctl status agy-magpie-usage.timer`、`journalctl -u agy-magpie-usage.service -n 10`。停用：`systemctl disable --now agy-magpie-usage.timer`。
+旧 `scripts/sync-agy-magpie-usage.py` 和 systemd unit 仅保留作手动回退方案。本机已停用 `agy-magpie-usage.timer`，不要同时重新启用。插件直接接续原 `/var/lib/agy-magpie-usage/state.json`，无需重灌历史。
