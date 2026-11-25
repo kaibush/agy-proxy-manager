@@ -175,13 +175,13 @@ API（使用现有管理器认证）：`GET /api/slots`、`PUT /api/slots`（完
 
 ### magpie 多账号用量插件
 
-迁移到独立 HOME 后，magpie 的原生采集器仍只读取它原先的 HOME。现在使用本仓库的 **AGY 多账号用量** 插件接入三个 Profile：
+迁移到独立 HOME 后，magpie 的原生采集器仍只读取它原先的 HOME。对应的 **AGY 多账号用量** 插件独立维护在本机 `magpie-plugins/packages/agy-profile-usage` 项目目录中，接入三个 Profile：
 
 ```bash
-magpie plugin add /绝对路径/agy-proxy-manager/plugins/magpie-agy-usage
+magpie plugin add /绝对路径/magpie-plugins/packages/agy-profile-usage
 ```
 
-在 magpie 侧栏打开“AGY 多账号用量”，可查看同步状态、手动同步及暂停/恢复。采集代码直接运行在 magpie 插件宿主中，关闭插件即停止，不再依赖 systemd 同步任务。具体安装、配置及状态迁移见 [插件说明](../plugins/magpie-agy-usage/README.md)。
+在 magpie 侧栏打开“AGY 多账号用量”，可查看同步状态、手动同步及暂停/恢复。采集代码直接运行在 magpie 插件宿主中，关闭插件即停止，不再依赖 systemd 同步任务。具体安装、配置及状态迁移见本机 `../magpie-plugins/packages/agy-profile-usage/README.md`。插件源码不放在本代理管理器仓库中。
 
 请求通过 magpie 官方用量上报接口写入，以 agy1/agy2/agy3 为 Agent；在请求页选择“全部”或“上报”来源。三个账号的 HOME 保持独立，旧原生历史会排除，已上报记录沿用原请求 ID 去重。不会发送对话正文或凭据，也不伪造首字耗时及速度。费用仍由 magpie 根据模型估算。
 
