@@ -52,7 +52,7 @@ export function SettingsPage() {
       />
 
       <Slots />
-      <form className="config-card" onSubmit={save}>
+      <form className="panel-card" onSubmit={save}>
         <section className="config-group">
           <div className="config-aside">
             <h2>{t("运行环境", "Runtime")}</h2>

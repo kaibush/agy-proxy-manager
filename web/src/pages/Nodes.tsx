@@ -267,17 +267,6 @@ export function Nodes() {
       </PageTitle>
 
       <Stats />
-      <div className="assign-banner">
-        <span>
-          {t(
-            "在节点行内选择“分配给出口…”，直接选择 agy1、agy2、agy3 或默认出口，选择后立即生效。只修改所选出口，同一节点可供多个账号使用。",
-            "Use “Assign to endpoint…” on a node row and choose an account or the default endpoint. Selection applies immediately to that endpoint only. Multiple accounts may share a node.",
-          )}
-        </span>
-        <NavLink className="link-action" to="/profiles">
-          {t("修改账号出口", "Manage account endpoints")} →
-        </NavLink>
-      </div>
       {profiles.isError && (
         <div className="inline-error" role="alert" style={{ marginBottom: 14 }}>
           {t(
@@ -287,7 +276,7 @@ export function Nodes() {
         </div>
       )}
 
-      <section className="surface-card table-card">
+      <section className="panel-card table-card">
         <div className="toolbar">
           <div className="search-field">
             <Search size={15} />

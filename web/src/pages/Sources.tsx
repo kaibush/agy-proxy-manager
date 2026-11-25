@@ -153,7 +153,7 @@ export function Sources() {
 
         <button className="add-source-slot" onClick={openImport}>
           <span className="slot-plus">
-            <Plus size={19} />
+            <Plus size={17} />
           </span>
           <strong>{t("添加一个新来源", "Add another source")}</strong>
           <span>
@@ -162,20 +162,16 @@ export function Sources() {
         </button>
       </div>
 
-      <div className="isolation-banner">
-        <ShieldCheck size={16} />
-        <div className="isolation-copy">
-          <strong>
-            {t("私密链接仅留存本机", "Private URLs remain strictly local")}
-          </strong>
-          <span>
-            {t(
-              "订阅链接不会回显到界面或打包进产物；更新订阅时未改动节点会保留既有验证结果。",
-              "Subscription URLs are never exposed back to the UI; unchanged nodes preserve previous verification results.",
-            )}
-          </span>
-        </div>
-      </div>
+      <p className="footnote-line">
+        <ShieldCheck
+          size={13}
+          style={{ verticalAlign: "-2px", marginRight: 5 }}
+        />
+        {t(
+          "订阅链接仅保存在本机，不会回显到界面或打包进产物；更新订阅时未改动节点保留既有验证结果。",
+          "Subscription URLs stay strictly local; unchanged nodes preserve previous verification results.",
+        )}
+      </p>
     </>
   );
 }

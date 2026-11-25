@@ -103,39 +103,33 @@ export function Tasks() {
         </button>
       </PageTitle>
 
-      <div className="live-strip">
-        <div className="live-strip-left">
-          <span className={`pulse-dot ${activeCount > 0 ? "live" : ""}`} />
-          <strong>
-            {activeCount} {t("个任务正在进行", "active tasks")}
-          </strong>
-          <span className="live-strip-note">
-            {t(
-              "每个节点在独立沙箱中测试，当前代理不受影响",
-              "Nodes are tested in isolated workers without switching active exit",
-            )}
-          </span>
+      <div className="tasks-toolbar">
+        <div className="tab-pills">
+          {(
+            [
+              ["all", t("全部任务", "All tasks"), jobs.length],
+              ["active", t("进行中", "Active"), activeCount],
+              ["finished", t("已完成", "Finished"), finishedCount],
+            ] as const
+          ).map(([key, label, count]) => (
+            <button
+              key={key}
+              className={filter === key ? "active" : ""}
+              onClick={() => setFilter(key)}
+            >
+              <span>{label}</span>
+              <span className="tab-count mono">{count}</span>
+            </button>
+          ))}
         </div>
-        <span className="live-tag">{t("实时同步", "Live stream")}</span>
-      </div>
 
-      <div className="tab-pills">
-        {(
-          [
-            ["all", t("全部任务", "All tasks"), jobs.length],
-            ["active", t("进行中", "Active"), activeCount],
-            ["finished", t("已完成", "Finished"), finishedCount],
-          ] as const
-        ).map(([key, label, count]) => (
-          <button
-            key={key}
-            className={filter === key ? "active" : ""}
-            onClick={() => setFilter(key)}
-          >
-            <span>{label}</span>
-            <span className="tab-count mono">{count}</span>
-          </button>
-        ))}
+        <span className="tasks-live-meta">
+          <span className={`status-dot ${activeCount > 0 ? "live" : ""}`} />
+          <span>
+            {activeCount} {t("个任务正在进行", "active")} ·{" "}
+            {t("独立沙箱并发", "Isolated workers")}
+          </span>
+        </span>
       </div>
 
       <div className="task-stack">
@@ -318,7 +312,7 @@ export function Tasks() {
       </div>
 
       {visible.length === 0 && (
-        <section className="surface-card">
+        <section className="panel-card">
           <Empty
             icon={Activity}
             title={t("这里还没有任务", "No tasks here yet")}

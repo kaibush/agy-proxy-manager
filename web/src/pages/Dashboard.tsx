@@ -9,8 +9,6 @@ import {
   Loader2,
   Play,
   Plus,
-  Radio,
-  ShieldCheck,
   Square,
   Zap,
 } from "lucide-react";
@@ -50,75 +48,67 @@ export function Dashboard() {
       <PageTitle
         title={t("工作空间总览", "Workspace overview")}
         description={t(
-          "实时掌控多账号独立出口、实测节点延迟排行与后台验证流。",
-          "Monitor multi-account exits, verified latency rankings, and live verification streams.",
+          "管理本机默认出口、多账号端口绑定与节点可用性。",
+          "Manage local default gateway, per-account endpoints, and node availability.",
         )}
       >
         <button className="button" onClick={openImport}>
-          <Plus size={15} />
+          <Plus size={14} />
           {t("导入订阅", "Import subscription")}
         </button>
       </PageTitle>
 
+      <Stats />
+
       <section
-        className="hero-spotlight"
+        className="gateway-bar"
         aria-label={t("默认出口连接", "Default connection")}
       >
-        <div className="hero-glow" aria-hidden="true" />
-        <div className="hero-glow-secondary" aria-hidden="true" />
-        <div className="hero-radar" aria-hidden="true">
-          <Radio size={26} />
-          <span className="radar-ring ring-1" />
-          <span className="radar-ring ring-2" />
-        </div>
-
-        <div className="hero-main">
-          <div className="hero-status-row">
-            <span className="hero-live-pill">
-              <span className={`pulse-dot ${status?.running ? "live" : ""}`} />
+        <div className="gateway-bar-main">
+          <div className="gateway-bar-top">
+            <span className={`badge ${status?.running ? "good" : "neutral"}`}>
+              <span className="badge-dot" />
               {status?.running
                 ? t("默认出口 · 运行中", "Default exit · Online")
-                : t("默认出口 · 已停止", "Default exit · Offline")}
+                : t("默认出口 · 已停止", "Default exit · Stopped")}
             </span>
-            <span className="hero-chip mono">
-              HTTP / SOCKS · {bind}:{port}
-            </span>
+            <code className="gateway-endpoint mono">
+              {bind}:{port}
+            </code>
           </div>
 
-          <h2 className="hero-title">
+          <h2 className="gateway-node-name">
             {selected?.name ||
-              t("准备好你的第一个出口", "Ready for your first exit")}
+              t("尚未选择默认出口节点", "No default exit selected")}
           </h2>
 
-          <div className="hero-meta">
-            <span className="hero-meta-item">
-              <Layers3 size={13} />
+          <div className="gateway-bar-meta">
+            <span>
+              <Layers3 size={12} />
               {selected?.subscription ||
-                t("导入订阅后即可开始", "Import a subscription to get started")}
+                t("导入订阅后即可分配出口", "Import a subscription to begin")}
             </span>
-            <span className="hero-meta-item mono">
+            <span className="mono">
               <SignalMeter delay={selected?.delay_ms ?? null} />
               {selected?.delay_ms
                 ? `${selected.delay_ms} ms`
                 : t("未测速", "Unmeasured")}
             </span>
-            {selected?.model && (
-              <span className="hero-meta-item mono">{selected.model}</span>
-            )}
+            {selected?.model && <code className="mono">{selected.model}</code>}
           </div>
         </div>
 
-        <div className="hero-actions">
+        <div className="gateway-bar-actions">
           <button
-            className="button hero-primary"
+            className="button primary"
             disabled={busy || nodes.length === 0}
             onClick={() => submit("best")}
           >
-            <Zap size={15} />
+            <Zap size={14} />
             {t("自动优选", "Auto select")}
           </button>
           <button
-            className="button hero-glass"
+            className="button"
             disabled={busy || nodes.length === 0}
             onClick={() =>
               act(
@@ -127,7 +117,7 @@ export function Dashboard() {
               )
             }
           >
-            {status?.running ? <Square size={14} /> : <Play size={14} />}
+            {status?.running ? <Square size={13} /> : <Play size={13} />}
             {status?.running
               ? t("停止代理", "Stop proxy")
               : t("启动代理", "Start proxy")}
@@ -135,23 +125,21 @@ export function Dashboard() {
         </div>
       </section>
 
-      <Stats />
-
       <ProfileOverview />
 
       <div className="dashboard-grid">
-        <section className="surface-card">
-          <div className="card-head">
+        <section className="panel-card">
+          <div className="panel-head">
             <div>
-              <h2>{t("值得连接的节点", "Nodes worth connecting")}</h2>
+              <h2>{t("值得连接的节点", "Verified exits")}</h2>
               <p>
                 {t(
-                  "按实测可用性和延迟由低到高排列",
-                  "Verified exits ordered by measured latency",
+                  "按实测通过与延迟排序",
+                  "Ordered by verification and latency",
                 )}
               </p>
             </div>
-            <NavLink className="link-action" to="/nodes">
+            <NavLink className="text-action" to="/nodes">
               {t("查看全部", "View all")}
               <ArrowUpRight size={14} />
             </NavLink>
@@ -166,32 +154,32 @@ export function Dashboard() {
               )}
             >
               <button className="button primary" onClick={openImport}>
-                <Plus size={15} />
+                <Plus size={14} />
                 {t("导入订阅", "Import subscription")}
               </button>
             </Empty>
           ) : (
-            <div className="ranked-list">
+            <div className="ledger-list">
               {recommendations.map((node, index) => {
                 const ratio = node.delay_ms
                   ? Math.max(
-                      10,
+                      8,
                       Math.min(100, (node.delay_ms / maxRecDelay) * 100),
                     )
                   : 0;
                 return (
                   <div
-                    className={`ranked-row ${node.selected ? "is-active" : ""}`}
+                    className={`ledger-row ${node.selected ? "is-active" : ""}`}
                     key={node.id}
                   >
-                    <span className={`rank-pill rank-${index + 1} mono`}>
-                      {index + 1}
+                    <span className="ledger-idx mono">
+                      {String(index + 1).padStart(2, "0")}
                     </span>
-                    <div className="ranked-node">
+                    <div className="ledger-node">
                       <strong>{node.name}</strong>
                       <small>{node.subscription}</small>
                     </div>
-                    <div className="ranked-latency">
+                    <div className="ledger-latency">
                       <div className="thin-track" aria-hidden="true">
                         <span style={{ width: `${ratio}%` }} />
                       </div>
@@ -229,19 +217,14 @@ export function Dashboard() {
           )}
         </section>
 
-        <section className="surface-card">
-          <div className="card-head">
+        <section className="panel-card">
+          <div className="panel-head">
             <div>
               <h2>{t("最近任务", "Recent tasks")}</h2>
-              <p>
-                {t(
-                  "每一次切换都有实测记录支撑",
-                  "Every exit decision backed by a check",
-                )}
-              </p>
+              <p>{t("最近执行的测速与验证记录", "Latest verification runs")}</p>
             </div>
             <NavLink
-              className="link-action"
+              className="text-action"
               to="/jobs"
               aria-label={t("查看全部任务", "View all tasks")}
             >
@@ -260,7 +243,7 @@ export function Dashboard() {
               )}
             />
           ) : (
-            <div className="activity-feed">
+            <div className="feed-list">
               {jobs.slice(0, 5).map((job) => {
                 const pct = job.total
                   ? Math.min(100, Math.round((job.completed / job.total) * 100))
@@ -268,21 +251,19 @@ export function Dashboard() {
                 const jobSources = job.sources || [];
                 return (
                   <NavLink
-                    className="activity-item clickable"
+                    className="feed-row"
                     to={`/jobs?job=${encodeURIComponent(job.id)}`}
                     key={job.id}
                   >
-                    <span
-                      className={`activity-icon ${active(job) ? "running" : ""}`}
-                    >
+                    <span className="feed-status-icon">
                       {active(job) ? (
-                        <Loader2 className="spin" size={15} />
+                        <Loader2 className="spin" size={14} />
                       ) : (
-                        <CheckCircle2 size={15} />
+                        <CheckCircle2 size={14} />
                       )}
                     </span>
-                    <div className="activity-body">
-                      <div className="activity-head">
+                    <div className="feed-body">
+                      <div className="feed-head">
                         <strong>
                           {job.type === "probe"
                             ? t("连接测速", "Latency check")
@@ -293,19 +274,15 @@ export function Dashboard() {
                         <Badge status={job.status} />
                       </div>
                       {jobSources.length > 0 && (
-                        <div className="activity-sources">
-                          <Layers3 size={11} />
-                          <span>{jobSources.join(" · ")}</span>
+                        <div className="feed-sources">
+                          {jobSources.join(" · ")}
                         </div>
                       )}
-                      <div className="activity-meta">
+                      <div className="feed-meta">
                         <span>{timeLabel(job.created_at, lang)}</span>
                         <span className="mono">
-                          {job.completed}/{job.total} · {pct}%
+                          {job.completed}/{job.total} ({pct}%)
                         </span>
-                      </div>
-                      <div className="thin-track" aria-hidden="true">
-                        <span style={{ width: `${pct}%` }} />
                       </div>
                     </div>
                   </NavLink>
@@ -314,24 +291,6 @@ export function Dashboard() {
             </div>
           )}
         </section>
-      </div>
-
-      <div className="isolation-banner">
-        <ShieldCheck size={16} />
-        <div className="isolation-copy">
-          <strong>
-            {t(
-              "独立隔离出口，其他服务照常直连",
-              "Isolated local gateway — other services stay direct",
-            )}
-          </strong>
-          <span>
-            {t(
-              "仅暴露本机代理端口，不修改系统代理、路由表或 TUN 虚拟网卡。",
-              "Exposes a dedicated local port without touching system proxy, routing tables, or TUN.",
-            )}
-          </span>
-        </div>
       </div>
     </>
   );

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Check, Network, Plus, Shuffle, Trash2 } from "lucide-react";
+import { Check, Plus, Shuffle, Trash2 } from "lucide-react";
 import { api, post } from "../api";
 import { useApp } from "../context";
 
@@ -33,38 +33,34 @@ export function Slots() {
   };
 
   return (
-    <section className="surface-card slots-section">
-      <div className="card-head">
-        <div className="card-head-title">
-          <span className="section-icon violet" aria-hidden="true">
-            <Network size={16} />
-          </span>
-          <div>
-            <h2>{t("多账号出口", "Account endpoints")}</h2>
-            <p>
-              {t(
-                "每个出口独立选节点，换节点无需重启。增删或修改端口会重载配置。未分配节点时拒绝连接。",
-                "Node changes use live selection. Listener edits reload configuration. Unassigned endpoints reject connections.",
-              )}
-            </p>
-          </div>
+    <section className="section-block">
+      <div className="section-bar">
+        <div>
+          <h2>{t("多账号出口", "Account endpoints")}</h2>
+          <p>
+            {t(
+              "每个出口独立绑定节点，切换节点无需重启；增删或修改端口将重载监听配置。",
+              "Each endpoint binds an independent node. Switching nodes is live; port edits reload listeners.",
+            )}
+          </p>
         </div>
       </div>
 
-      <div className="profile-section-body">
+      <div className="panel-card">
         {query.error && (
-          <div className="inline-error" role="alert">
+          <div className="inline-error" role="alert" style={{ margin: 16 }}>
             {query.error.message}
           </div>
         )}
 
-        <div className="slots-matrix">
-          {rows.map((slot, i) => (
-            <div key={i} className="slot-row-card">
-              <div className="slot-row-fields">
+        {rows.length > 0 && (
+          <div className="slots-list">
+            {rows.map((slot, i) => (
+              <div key={i} className="slot-row">
                 <label className="field">
                   <span>{t("名称", "Name")}</span>
                   <input
+                    className="mono"
                     aria-label={`Slot ${i + 1} name`}
                     value={slot.name}
                     onChange={(e) => change(i, { name: e.target.value })}
@@ -83,7 +79,7 @@ export function Slots() {
                     }
                   />
                 </label>
-                <label className="field slot-node-field">
+                <label className="field slot-node-col">
                   <span>{t("独立节点", "Selected node")}</span>
                   <select
                     value={slot.node}
@@ -105,25 +101,25 @@ export function Slots() {
                     ))}
                   </select>
                 </label>
+                <div className="slot-remove-col">
+                  <button
+                    className="button small danger"
+                    disabled={busy}
+                    onClick={() => setDraft(rows.filter((_, j) => j !== i))}
+                  >
+                    <Trash2 size={13} />
+                    {t("删除出口", "Remove endpoint")}
+                  </button>
+                </div>
               </div>
-              <div className="slot-row-action">
-                <button
-                  className="button small danger"
-                  disabled={busy}
-                  onClick={() => setDraft(rows.filter((_, j) => j !== i))}
-                >
-                  <Trash2 size={13} />
-                  {t("删除出口", "Remove endpoint")}
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
 
-        <div className="slots-toolbar">
-          <div className="slots-toolbar-left">
+        <div className="slots-bar">
+          <div className="slots-bar-left">
             <button
-              className="button"
+              className="button small"
               disabled={busy || query.isLoading || !!query.error}
               onClick={() => {
                 let n = 1;
@@ -137,11 +133,11 @@ export function Slots() {
                 ]);
               }}
             >
-              <Plus size={15} />
+              <Plus size={14} />
               {t("添加出口", "Add endpoint")}
             </button>
             <button
-              className="button"
+              className="button small"
               disabled={busy || draft !== null || !rows.length}
               onClick={async () => {
                 if (
@@ -156,27 +152,27 @@ export function Slots() {
                   await query.refetch();
               }}
             >
-              <Shuffle size={15} />
+              <Shuffle size={13} />
               {t("一键分配不同已验证节点", "Assign distinct verified nodes")}
             </button>
           </div>
           <button
-            className="button primary"
+            className="button small primary"
             disabled={busy || draft === null}
             onClick={save}
           >
-            <Check size={15} />
+            <Check size={14} />
             {t("应用出口配置", "Apply endpoints")}
           </button>
         </div>
-
-        <p className="profile-footnote">
-          {t(
-            "修改名称或端口后，请同步重新运行宿主机 Profile 安装脚本。不同节点不保证公网 IP 不同。",
-            "After changing names or ports, rerun the host profile installer. Distinct nodes may share a public IP.",
-          )}
-        </p>
       </div>
+
+      <p className="footnote-line">
+        {t(
+          "修改名称或端口后，请同步重新运行宿主机 Profile 安装脚本。",
+          "After changing names or ports, rerun the host profile installer.",
+        )}
+      </p>
     </section>
   );
 }

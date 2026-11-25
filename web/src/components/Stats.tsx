@@ -1,4 +1,3 @@
-import { Globe2, Layers3, ShieldCheck, Zap } from "lucide-react";
 import { safeDelay } from "../api";
 import { useApp } from "../context";
 
@@ -13,66 +12,47 @@ export function Stats() {
     .sort((a, b) => safeDelay(a.delay_ms) - safeDelay(b.delay_ms))[0];
 
   return (
-    <section className="bento-metrics" aria-label={t("关键指标", "Metrics")}>
-      <div className="bento-card">
-        <div className="bento-label-row">
-          <span className="bento-label">{t("全部节点", "Total nodes")}</span>
-          <span className="bento-icon indigo" aria-hidden="true">
-            <Globe2 size={15} />
-          </span>
-        </div>
-        <div className="bento-value">{status?.nodes ?? "—"}</div>
-        <p className="bento-sub">
-          {t("来自所有已导入订阅", "Across imported subscriptions")}
-        </p>
+    <section className="metric-strip" aria-label={t("关键指标", "Metrics")}>
+      <div className="metric-item">
+        <span className="metric-label">{t("全部节点", "Total nodes")}</span>
+        <strong className="metric-num mono">{status?.nodes ?? "—"}</strong>
+        <span className="metric-sub">
+          {t("已导入节点总数", "Imported pool")}
+        </span>
       </div>
 
-      <div className="bento-card">
-        <div className="bento-label-row">
-          <span className="bento-label">{t("验证可用", "Verified nodes")}</span>
-          {total > 0 ? (
-            <span className="ratio-pill">{passRatio}%</span>
-          ) : (
-            <span className="bento-icon emerald" aria-hidden="true">
-              <ShieldCheck size={15} />
-            </span>
-          )}
+      <div className="metric-item">
+        <div className="metric-head-inline">
+          <span className="metric-label">{t("验证可用", "Verified")}</span>
+          {total > 0 && <span className="metric-pct mono">{passRatio}%</span>}
         </div>
-        <div className="bento-value good">{status?.verified ?? "—"}</div>
+        <strong className="metric-num mono good">
+          {status?.verified ?? "—"}
+        </strong>
         <div className="thin-track" aria-hidden="true">
           <span style={{ width: `${passRatio}%` }} />
         </div>
       </div>
 
-      <div className="bento-card">
-        <div className="bento-label-row">
-          <span className="bento-label">
-            {t("最低可用延迟", "Fastest verified")}
-          </span>
-          <span className="bento-icon cyan" aria-hidden="true">
-            <Zap size={15} />
-          </span>
-        </div>
-        <div className="bento-value">
+      <div className="metric-item">
+        <span className="metric-label">
+          {t("最低可用延迟", "Lowest latency")}
+        </span>
+        <strong className="metric-num mono">
           {fastest?.delay_ms ?? "—"}
           {fastest?.delay_ms ? <small>ms</small> : null}
-        </div>
-        <p className="bento-sub">
-          {fastest?.subscription || t("先测速，再验证", "Measure, then verify")}
-        </p>
+        </strong>
+        <span className="metric-sub">
+          {fastest?.subscription || t("待测速验证", "Pending check")}
+        </span>
       </div>
 
-      <div className="bento-card">
-        <div className="bento-label-row">
-          <span className="bento-label">{t("订阅来源", "Subscriptions")}</span>
-          <span className="bento-icon violet" aria-hidden="true">
-            <Layers3 size={15} />
-          </span>
-        </div>
-        <div className="bento-value">{status?.sources ?? "—"}</div>
-        <p className="bento-sub">
-          {t("独立保存，随时更新", "Saved independently")}
-        </p>
+      <div className="metric-item">
+        <span className="metric-label">{t("订阅来源", "Subscriptions")}</span>
+        <strong className="metric-num mono">{status?.sources ?? "—"}</strong>
+        <span className="metric-sub">
+          {t("本机独立保存", "Stored locally")}
+        </span>
       </div>
     </section>
   );

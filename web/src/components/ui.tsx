@@ -24,9 +24,8 @@ export function Logo() {
   return (
     <span className="brand-mark" aria-hidden="true">
       <svg viewBox="0 0 32 32">
-        <path d="M8.5 23.5 15 9.5h2l6.5 14h-2.8l-1.3-3h-6.8l-1.3 3H8.5zm5.2-5.2h4.6L16 13.1l-2.3 5.2z" />
+        <path d="M9 23.5 15 9.5h2l6 14h-2.7l-1.3-3.1h-6l-1.3 3.1H9zm5.1-5.4h3.8L16 13.4l-1.9 4.7z" />
       </svg>
-      <span className="brand-spark" />
     </span>
   );
 }
@@ -67,7 +66,7 @@ export function Empty({
   return (
     <div className="empty-state">
       <span className="empty-emblem">
-        <Icon size={20} strokeWidth={1.75} />
+        <Icon size={18} strokeWidth={1.75} />
       </span>
       <h3>{title}</h3>
       <p>{description}</p>
@@ -110,7 +109,7 @@ export function Modal({
             {description && <p>{description}</p>}
           </div>
           <button className="icon-button" aria-label="Close" onClick={onClose}>
-            <X size={18} />
+            <X size={17} />
           </button>
         </div>
         <div className="modal-body">{children}</div>

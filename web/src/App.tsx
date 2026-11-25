@@ -21,7 +21,7 @@ export default function App() {
     document.documentElement.dataset.theme = theme;
     localStorage.setItem("agy-theme", theme);
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute("content", dark ? "#06080f" : "#f4f6fb");
+    if (meta) meta.setAttribute("content", dark ? "#0b0c0e" : "#ffffff");
   }, [dark]);
 
   useEffect(() => {
@@ -40,12 +40,7 @@ export default function App() {
   if (auth === null)
     return (
       <div className="boot-screen">
-        <div className="aurora-canvas" aria-hidden="true" />
-        <div className="boot-pill">
-          <Logo />
-          <Loader2 className="spin" size={16} />
-          <span>{t("正在连接控制台…", "Connecting to console…")}</span>
-        </div>
+        <Loader2 className="spin" size={18} />
       </div>
     );
 
@@ -54,17 +49,17 @@ export default function App() {
       <>
         <div className="login-tools">
           <button
-            className="pill-toggle"
+            className="lang-btn"
             onClick={() => setLang(lang === "zh" ? "en" : "zh")}
           >
             {lang === "zh" ? "EN" : "中文"}
           </button>
           <button
-            className="icon-button glass-icon"
+            className="icon-button"
             onClick={() => setDark(!dark)}
             aria-label="Change theme"
           >
-            {dark ? <Sun size={16} /> : <Moon size={16} />}
+            {dark ? <Sun size={15} /> : <Moon size={15} />}
           </button>
         </div>
         <Login t={t} onLogin={() => setAuth(true)} />
