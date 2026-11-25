@@ -21,6 +21,7 @@ export interface ProxyNode {
   key: string;
   name: string;
   subscription: string;
+  protocol?: string;
   source_id: number;
   delay_ms: number | null;
   status: string;
@@ -28,6 +29,13 @@ export interface ProxyNode {
   checked_at: string | null;
   probed_at: string | null;
   selected: boolean;
+}
+export interface ProbeResult {
+  id: string;
+  delay_ms: number | null;
+  probed_at: string;
+  ok: boolean;
+  error?: string;
 }
 export interface Source {
   id: number;
@@ -130,6 +138,71 @@ export function filterNodes(
         .toLowerCase()
         .includes(search.toLowerCase()),
   );
+}
+
+export function protocolLabel(protocol?: string) {
+  if (!protocol) return "";
+  const map: Record<string, string> = {
+    ss: "SS",
+    ssr: "SSR",
+    vmess: "VMess",
+    vless: "VLESS",
+    trojan: "Trojan",
+    hysteria: "HY1",
+    hysteria2: "HY2",
+    tuic: "TUIC",
+    wireguard: "WG",
+    socks5: "SOCKS5",
+    http: "HTTP",
+    anytls: "AnyTLS",
+  };
+  return map[protocol.toLowerCase()] || protocol.toUpperCase();
+}
+
+export interface RegionInfo {
+  code: string;
+  zh: string;
+  en: string;
+}
+
+const REGION_RULES: Array<[RegExp, RegionInfo]> = [
+  [/香港|🇭🇰|\bhk\b|hong\s*kong/i, { code: "HK", zh: "香港", en: "HK" }],
+  [/台湾|台灣|🇹🇼|\btw\b|taiwan|taipei/i, { code: "TW", zh: "台湾", en: "TW" }],
+  [/日本|🇯🇵|\bjp\b|japan|tokyo|osaka/i, { code: "JP", zh: "日本", en: "JP" }],
+  [/新加坡|狮城|🇸🇬|\bsg\b|singapore/i, { code: "SG", zh: "新加坡", en: "SG" }],
+  [
+    /美国|美國|🇺🇸|\bus\b|usa|united\s*states|los\s*angeles|san\s*jose|silicon|seattle|new\s*york|dallas|chicago|miami|phoenix/i,
+    { code: "US", zh: "美国", en: "US" },
+  ],
+  [/韩国|韓國|🇰🇷|\bkr\b|korea|seoul/i, { code: "KR", zh: "韩国", en: "KR" }],
+  [
+    /英国|英國|🇬🇧|\buk\b|\bgb\b|london|united\s*kingdom/i,
+    { code: "UK", zh: "英国", en: "UK" },
+  ],
+  [
+    /德国|德國|🇩🇪|\bde\b|germany|frankfurt/i,
+    { code: "DE", zh: "德国", en: "DE" },
+  ],
+  [/法国|法國|🇫🇷|\bfr\b|france|paris/i, { code: "FR", zh: "法国", en: "FR" }],
+  [
+    /荷兰|荷蘭|🇳🇱|\bnl\b|netherlands|amsterdam/i,
+    { code: "NL", zh: "荷兰", en: "NL" },
+  ],
+  [
+    /加拿大|🇨🇦|\bca\b|canada|toronto|vancouver|montreal/i,
+    { code: "CA", zh: "加拿大", en: "CA" },
+  ],
+  [
+    /澳大利亚|澳洲|🇦🇺|\bau\b|australia|sydney/i,
+    { code: "AU", zh: "澳洲", en: "AU" },
+  ],
+];
+
+export function detectRegion(name: string): RegionInfo | null {
+  for (const [pattern, info] of REGION_RULES) {
+    if (pattern.test(name)) return info;
+  }
+  return null;
 }
 
 export interface ProfileStatus {

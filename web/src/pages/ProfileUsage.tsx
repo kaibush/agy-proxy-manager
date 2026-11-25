@@ -43,7 +43,7 @@ export function ProfileUsage() {
     new Intl.NumberFormat(lang === "zh" ? "zh-CN" : "en-US").format(n);
 
   return (
-    <section className="section-block">
+    <section className="section-block" id="profiles-usage">
       <div className="section-bar">
         <div>
           <h2>{t("Token 用量 · 本机历史", "Token usage · Local history")}</h2>

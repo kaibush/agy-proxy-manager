@@ -115,6 +115,7 @@ func (s *Store) Nodes() ([]Node, error) {
 	for i := range rows {
 		rows[i].Verifications = byNode[rows[i].ID]
 		rows[i].Selected = rows[i].Key == selected
+		rows[i].HydrateProtocol()
 	}
 	return rows, err
 }

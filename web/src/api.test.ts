@@ -1,5 +1,11 @@
 import { describe, it, expect } from "vitest";
-import { filterNodes, safeDelay, type ProxyNode } from "./api";
+import {
+  detectRegion,
+  filterNodes,
+  protocolLabel,
+  safeDelay,
+  type ProxyNode,
+} from "./api";
 const nodes = [
   {
     id: "a",
@@ -30,5 +36,15 @@ describe("node filters", () => {
     expect(safeDelay(null)).toBe(Infinity);
     expect(safeDelay(0)).toBe(Infinity);
     expect(safeDelay(20)).toBe(20);
+  });
+  it("formats protocol labels and detects common regions", () => {
+    expect(protocolLabel("vless")).toBe("VLESS");
+    expect(protocolLabel("hysteria2")).toBe("HY2");
+    expect(protocolLabel("trojan")).toBe("Trojan");
+    expect(protocolLabel("")).toBe("");
+    expect(detectRegion("🇭🇰 香港 01 IEPL")?.code).toBe("HK");
+    expect(detectRegion("Tokyo JP-02")?.code).toBe("JP");
+    expect(detectRegion("US Los Angeles")?.code).toBe("US");
+    expect(detectRegion("Custom Private Relay")).toBeNull();
   });
 });

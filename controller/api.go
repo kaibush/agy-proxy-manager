@@ -2,6 +2,7 @@ package controller
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -48,9 +49,22 @@ func (a *API) Node(c *gin.Context) {
 		c.JSON(404, gin.H{"error": "node not found"})
 		return
 	}
+	n.HydrateProtocol()
 	var attempts []model.Attempt
 	_ = json.Unmarshal([]byte(n.Attempts), &attempts)
 	c.JSON(200, gin.H{"node": n, "attempts": attempts})
+}
+func (a *API) ProbeNode(c *gin.Context) {
+	result, err := a.Engine.ProbeNode(c.Request.Context(), c.Param("id"))
+	if err != nil {
+		if errors.Is(err, service.ErrNodeNotFound) {
+			c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+			return
+		}
+		failure(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, result)
 }
 func (a *API) RemoveNode(c *gin.Context) {
 	if err := a.Engine.Mutate(func() error { return a.Engine.Importer.RemoveNodes([]string{c.Param("id")}) }); err != nil {

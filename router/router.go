@@ -37,6 +37,7 @@ func New(engine *service.Engine) (*gin.Engine, error) {
 	group.DELETE("/nodes/:id", api.RemoveNode)
 	group.DELETE("/nodes", api.RemoveNodes)
 	group.POST("/nodes/:id/select", api.Switch)
+	group.POST("/nodes/:id/probe", api.ProbeNode)
 	group.GET("/sources", api.Sources)
 	group.POST("/sources", api.Import)
 	group.POST("/sources/:id/update", api.Update)

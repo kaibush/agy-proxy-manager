@@ -12,9 +12,15 @@ import {
   Square,
   Zap,
 } from "lucide-react";
-import { post, safeDelay } from "../api";
+import { post, protocolLabel, safeDelay } from "../api";
 import { useApp, active, timeLabel } from "../context";
-import { Badge, Empty, PageTitle, SignalMeter } from "../components/ui";
+import {
+  Badge,
+  CopyButton,
+  Empty,
+  PageTitle,
+  SignalMeter,
+} from "../components/ui";
 import { Stats } from "../components/Stats";
 
 export function Dashboard() {
@@ -29,6 +35,10 @@ export function Dashboard() {
     jobs,
     lang,
     settings,
+    probeNode,
+    probingIds,
+    flashedIds,
+    probeFailedIds,
   } = useApp();
   const selected = nodes.find((n) => n.selected);
   const recommendations = nodes
@@ -72,9 +82,17 @@ export function Dashboard() {
                 ? t("默认出口 · 运行中", "Default exit · Online")
                 : t("默认出口 · 已停止", "Default exit · Stopped")}
             </span>
-            <code className="gateway-endpoint mono">
-              {bind}:{port}
-            </code>
+            <span className="endpoint-copy-group">
+              <code className="gateway-endpoint mono">
+                {bind}:{port}
+              </code>
+              <CopyButton
+                compact
+                value={`${bind}:${port}`}
+                label={t("复制代理地址", "Copy proxy address")}
+                feedback={t(`已复制 ${bind}:${port}`, `Copied ${bind}:${port}`)}
+              />
+            </span>
           </div>
 
           <h2 className="gateway-node-name">
@@ -167,6 +185,10 @@ export function Dashboard() {
                       Math.min(100, (node.delay_ms / maxRecDelay) * 100),
                     )
                   : 0;
+                const probing = probingIds.has(node.id);
+                const flashed = flashedIds.has(node.id);
+                const failed = probeFailedIds.has(node.id);
+                const proto = protocolLabel(node.protocol);
                 return (
                   <div
                     className={`ledger-row ${node.selected ? "is-active" : ""}`}
@@ -177,16 +199,42 @@ export function Dashboard() {
                     </span>
                     <div className="ledger-node">
                       <strong>{node.name}</strong>
-                      <small>{node.subscription}</small>
+                      <small>
+                        {node.subscription}
+                        {proto ? ` · ${proto}` : ""}
+                      </small>
                     </div>
                     <div className="ledger-latency">
                       <div className="thin-track" aria-hidden="true">
                         <span style={{ width: `${ratio}%` }} />
                       </div>
-                      <span className="delay-readout mono good">
-                        {node.delay_ms ?? "—"}
-                        {node.delay_ms ? <small>ms</small> : null}
-                      </span>
+                      <button
+                        type="button"
+                        className={`latency-probe-btn compact ${probing ? "is-probing" : ""} ${flashed ? "is-flashed" : ""} ${failed ? "is-failed" : ""}`}
+                        onClick={() => void probeNode(node.id)}
+                        disabled={probing}
+                        title={t(
+                          "点击立即测速（不创建任务）",
+                          "Click to measure latency instantly",
+                        )}
+                        aria-label={t(
+                          `立即测速 ${node.name}`,
+                          `Probe ${node.name}`,
+                        )}
+                      >
+                        {probing ? (
+                          <Loader2 size={12} className="spin" />
+                        ) : failed ? (
+                          <span className="delay-readout mono slow">
+                            {t("超时", "Timeout")}
+                          </span>
+                        ) : (
+                          <span className="delay-readout mono good">
+                            {node.delay_ms ?? "—"}
+                            {node.delay_ms ? <small>ms</small> : null}
+                          </span>
+                        )}
+                      </button>
                     </div>
                     <button
                       className={`button small ${node.selected ? "selected" : ""}`}

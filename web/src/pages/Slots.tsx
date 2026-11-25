@@ -43,7 +43,7 @@ export function Slots() {
   };
 
   return (
-    <section className="section-block">
+    <section className="section-block" id="profiles-slots">
       <div className="section-bar">
         <div>
           <h2>{t("多账号出口", "Account endpoints")}</h2>

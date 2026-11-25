@@ -1,5 +1,5 @@
-import { useEffect, type ReactNode } from "react";
-import { Radio, X } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { Check, Copy, Radio, X } from "lucide-react";
 import { useApp, statusLabel } from "../context";
 
 export function Badge({ status }: { status: string }) {
@@ -90,8 +90,13 @@ export function Modal({
     const key = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
     };
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     document.addEventListener("keydown", key);
-    return () => document.removeEventListener("keydown", key);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.removeEventListener("keydown", key);
+    };
   }, [onClose]);
 
   return (
@@ -103,6 +108,7 @@ export function Modal({
         aria-label={title}
         onClick={(e) => e.stopPropagation()}
       >
+        <div className="sheet-handle" aria-hidden="true" />
         <div className="modal-head">
           <div className="modal-head-copy">
             <h2>{title}</h2>
@@ -115,6 +121,45 @@ export function Modal({
         <div className="modal-body">{children}</div>
       </section>
     </div>
+  );
+}
+
+export function CopyButton({
+  value,
+  label,
+  feedback,
+  compact = false,
+}: {
+  value: string;
+  label?: string;
+  feedback?: string;
+  compact?: boolean;
+}) {
+  const { copyText, t } = useApp();
+  const [copied, setCopied] = useState(false);
+
+  async function handleCopy() {
+    if (await copyText(value, feedback)) {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1600);
+    }
+  }
+
+  return (
+    <button
+      type="button"
+      className={`copy-chip ${compact ? "compact" : ""} ${copied ? "is-copied" : ""}`}
+      onClick={handleCopy}
+      title={label || t("复制", "Copy")}
+      aria-label={label || t("复制", "Copy")}
+    >
+      {copied ? <Check size={12} /> : <Copy size={12} />}
+      {!compact && (
+        <span>
+          {copied ? t("已复制", "Copied") : label || t("复制", "Copy")}
+        </span>
+      )}
+    </button>
   );
 }
 

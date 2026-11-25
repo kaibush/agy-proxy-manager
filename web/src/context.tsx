@@ -1,6 +1,7 @@
 import { createContext, useContext } from "react";
 import {
   type Job,
+  type ProbeResult,
   type ProxyNode,
   type ProxyStatus,
   type Settings,
@@ -31,6 +32,12 @@ export interface Context {
     sourceId?: number,
   ) => Promise<boolean>;
   openImport: () => void;
+  probeNode: (id: string) => Promise<ProbeResult | null>;
+  probeNodesDirect: (ids: string[]) => Promise<void>;
+  probingIds: Set<string>;
+  flashedIds: Set<string>;
+  probeFailedIds: Set<string>;
+  copyText: (text: string, feedback?: string) => Promise<boolean>;
 }
 export const AppContext = createContext<Context | null>(null);
 export function useApp() {

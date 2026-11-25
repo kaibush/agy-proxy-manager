@@ -4,7 +4,7 @@ import { NavLink, useLocation } from "react-router-dom";
 import { AlertTriangle, ArrowUpRight } from "lucide-react";
 import { api, type ProfileStatus } from "../api";
 import { useApp } from "../context";
-import { PageTitle } from "../components/ui";
+import { CopyButton, PageTitle } from "../components/ui";
 import { Slots } from "./Slots";
 import { ProfileRemoteControl } from "./ProfileRemoteControl";
 
@@ -29,7 +29,7 @@ export function ProfileOverview() {
   });
 
   return (
-    <section className="section-block">
+    <section className="section-block" id="profiles-overview">
       <div className="section-bar">
         <div>
           <h2>{t("AGY 账号与代理", "AGY accounts and proxies")}</h2>
@@ -139,10 +139,31 @@ export function ProfileOverview() {
                   <div className="kv-row">
                     <dt>{t("代理入口", "Endpoint")}</dt>
                     <dd>
-                      <code className="mono">127.0.0.1:{p.port}</code> ·{" "}
-                      {p.listening
-                        ? t("端口监听中", "Listening")
-                        : t("端口未监听", "Not listening")}
+                      <span className="endpoint-copy-group">
+                        <span>
+                          <code className="mono">127.0.0.1:{p.port}</code> ·{" "}
+                          {p.listening
+                            ? t("端口监听中", "Listening")
+                            : t("端口未监听", "Not listening")}
+                        </span>
+                        <CopyButton
+                          compact
+                          value={`127.0.0.1:${p.port}`}
+                          label={t("复制代理地址", "Copy proxy address")}
+                          feedback={t(
+                            `已复制 ${p.name} 代理地址 127.0.0.1:${p.port}`,
+                            `Copied ${p.name} endpoint 127.0.0.1:${p.port}`,
+                          )}
+                        />
+                        <CopyButton
+                          value={`export HTTPS_PROXY=http://127.0.0.1:${p.port} HTTP_PROXY=http://127.0.0.1:${p.port} ALL_PROXY=socks5h://127.0.0.1:${p.port}`}
+                          label={t("命令", "Env")}
+                          feedback={t(
+                            `已复制 ${p.name} 环境变量命令`,
+                            `Copied ${p.name} proxy export command`,
+                          )}
+                        />
+                      </span>
                     </dd>
                   </div>
 
@@ -227,6 +248,11 @@ export function ProfileOverview() {
 
 export function Profiles() {
   const { t } = useApp();
+  const scrollTo = (id: string) => {
+    document
+      .getElementById(id)
+      ?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
   return (
     <>
       <PageTitle
@@ -235,7 +261,31 @@ export function Profiles() {
           "管理各账号远程控制服务，查看代理出口、进程状态与本机 Token 统计。",
           "Manage Remote Control services and inspect account exits, runtime status, and local token counters.",
         )}
-      />
+      >
+        <div className="anchor-pills" role="navigation">
+          <button
+            type="button"
+            className="anchor-pill"
+            onClick={() => scrollTo("profiles-overview")}
+          >
+            {t("账号与服务", "Accounts")}
+          </button>
+          <button
+            type="button"
+            className="anchor-pill"
+            onClick={() => scrollTo("profiles-usage")}
+          >
+            {t("Token 用量", "Usage")}
+          </button>
+          <button
+            type="button"
+            className="anchor-pill"
+            onClick={() => scrollTo("profiles-slots")}
+          >
+            {t("端口分配", "Endpoints")}
+          </button>
+        </div>
+      </PageTitle>
       <ProfileOverview />
       <ProfileUsage />
       <Slots />

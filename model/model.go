@@ -2,6 +2,7 @@ package model
 
 import (
 	"encoding/json"
+	"strings"
 	"time"
 )
 
@@ -41,6 +42,7 @@ type Node struct {
 	Key             string         `gorm:"uniqueIndex;not null" json:"key"`
 	Name            string         `json:"name"`
 	Subscription    string         `json:"subscription"`
+	Protocol        string         `gorm:"-" json:"protocol,omitempty"`
 	Raw             string         `gorm:"type:text" json:"-"`
 	DelayMS         *int           `json:"delay_ms"`
 	ProbedAt        *time.Time     `json:"probed_at"`
@@ -83,6 +85,29 @@ type Attempt struct {
 	Status   string  `json:"status"`
 	Seconds  float64 `json:"seconds"`
 	Response string  `json:"response"`
+}
+
+func (n *Node) HydrateProtocol() {
+	n.Protocol = ""
+	if n.Raw == "" {
+		return
+	}
+	var meta struct {
+		Type string `json:"type"`
+	}
+	if json.Unmarshal([]byte(n.Raw), &meta) != nil {
+		return
+	}
+	p := strings.ToLower(strings.TrimSpace(meta.Type))
+	if p == "" || len(p) > 24 {
+		return
+	}
+	for _, r := range p {
+		if !((r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '-' || r == '_') {
+			return
+		}
+	}
+	n.Protocol = p
 }
 
 func (j *Job) Hydrate() {

@@ -21,7 +21,12 @@ export default function App() {
     document.documentElement.dataset.theme = theme;
     localStorage.setItem("agy-theme", theme);
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute("content", dark ? "#0b0c0e" : "#ffffff");
+    if (meta) meta.setAttribute("content", dark ? "#090b0f" : "#f3f5f8");
+    const statusBar = document.querySelector(
+      'meta[name="apple-mobile-web-app-status-bar-style"]',
+    );
+    if (statusBar)
+      statusBar.setAttribute("content", dark ? "black-translucent" : "default");
   }, [dark]);
 
   useEffect(() => {

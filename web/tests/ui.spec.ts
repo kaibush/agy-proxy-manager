@@ -114,3 +114,72 @@ test('shows logged-in account email and auth method across profile views without
  await dialog.getByLabel('agy2',{exact:true}).check();
  await expect(dialog.getByLabel('agy2',{exact:true})).toBeChecked();
 });
+
+test('instant click-to-probe updates latency without creating jobs and supports optional job toggle',async({page})=>{
+ const probed: string[]=[];
+ const createdJobs: {type:string,ids:string[]}[]=[];
+ await page.route('**/api/nodes/*/probe',async route=>{
+  const id=new URL(route.request().url()).pathname.split('/')[3];
+  probed.push(id);
+  await route.fulfill({json:{id,delay_ms:48,probed_at:'2026-11-25T23:30:00Z',ok:true}});
+ });
+ await page.route('**/api/jobs',async route=>{
+  if(route.request().method()==='POST'){
+   createdJobs.push(route.request().postDataJSON());
+   await route.fulfill({status:202,json:{id:'job-1'}});
+   return;
+  }
+  await route.fulfill({json:[]});
+ });
+
+ await page.getByRole('link',{name:'代理节点',exact:true}).click();
+ await page.getByRole('button',{name:'立即测速 US A',exact:true}).click();
+ await expect.poll(()=>probed).toEqual(['fixture-a']);
+ const rowA=page.locator('tbody tr').filter({has:page.getByRole('button',{name:'US A',exact:true})});
+ await expect(rowA.getByText('48')).toBeVisible();
+ expect(createdJobs).toHaveLength(0);
+
+ // Multi-select direct probe (default, no job created)
+ await page.getByLabel('选择所有可见节点').check();
+ await page.getByRole('button',{name:'测速',exact:true}).click();
+ await expect.poll(()=>probed.length).toBe(3);
+ expect(createdJobs).toHaveLength(0);
+
+ // Toggle "后台任务" to preserve background job submission
+ await page.getByLabel('后台任务').check();
+ await page.getByRole('button',{name:'任务测速',exact:true}).click();
+ await expect.poll(()=>createdJobs.length).toBe(1);
+ expect(createdJobs[0].type).toBe('probe');
+ expect(createdJobs[0].ids).toEqual(['fixture-b','fixture-a']);
+});
+
+test('mobile iOS layout renders zero-overflow node cards, >=16px inputs, and bottom tab bar',async({page})=>{
+ await page.route('**/api/nodes/*/probe',async route=>{
+  const id=new URL(route.request().url()).pathname.split('/')[3];
+  await route.fulfill({json:{id,delay_ms:65,probed_at:'2026-11-25T23:30:00Z',ok:true}});
+ });
+ await page.setViewportSize({width:390,height:844});
+ await page.getByRole('navigation',{name:'快捷导航'}).getByRole('button',{name:'节点',exact:true}).click();
+ await expect(page.locator('.node-mobile-card')).toHaveCount(2);
+ await expect(page.locator('.data-table')).toHaveCount(0);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+ const inputSize=await page.getByLabel('搜索节点').evaluate(el=>parseFloat(getComputedStyle(el).fontSize));
+ expect(inputSize).toBeGreaterThanOrEqual(16);
+ await page.getByRole('button',{name:'立即测速 US A',exact:true}).click();
+ await expect(page.locator('.node-mobile-card').filter({hasText:'US A'}).getByText('65')).toBeVisible();
+});
+
+test('command palette searches nodes and triggers instant probe',async({page})=>{
+ const probed: string[]=[];
+ await page.route('**/api/nodes/*/probe',async route=>{
+  const id=new URL(route.request().url()).pathname.split('/')[3];
+  probed.push(id);
+  await route.fulfill({json:{id,delay_ms:77,probed_at:'2026-11-25T23:30:00Z',ok:true}});
+ });
+ await page.getByRole('button',{name:'快捷搜索',exact:true}).click();
+ const dialog=page.getByRole('dialog',{name:'快捷命令面板'});
+ await expect(dialog).toBeVisible();
+ await dialog.getByLabel('命令搜索').fill('Japan');
+ await dialog.getByRole('button',{name:/Japan B/}).click();
+ await expect.poll(()=>probed).toEqual(['fixture-b']);
+});

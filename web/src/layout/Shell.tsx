@@ -1,12 +1,33 @@
-import { CheckCircle2, LogOut, Menu, Moon, Sun, X } from "lucide-react";
-import { useEffect, useState } from "react";
-import { NavLink, Navigate, Route, Routes } from "react-router-dom";
+import {
+  Activity,
+  CheckCircle2,
+  Compass,
+  Layers3,
+  LogOut,
+  Menu,
+  Moon,
+  Search,
+  Server,
+  Sun,
+  Users,
+  X,
+} from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import {
+  NavLink,
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+} from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   api,
   apiURL,
   post,
   type Job,
+  type ProbeResult,
   type ProxyNode,
   type ProxyStatus,
   type Settings,
@@ -20,6 +41,7 @@ import {
   active,
 } from "../context";
 import { Logo } from "../components/ui";
+import { CommandPalette } from "../components/CommandPalette";
 import { Dashboard } from "../pages/Dashboard";
 import { Nodes } from "../pages/Nodes";
 import { Sources } from "../pages/Sources";
@@ -44,13 +66,21 @@ export function Shell({
   logout: () => void;
 }) {
   const query = useQueryClient();
+  const navigate = useNavigate();
+  const location = useLocation();
   const [toast, setToast] = useState<{
     message: string;
     error: boolean;
   } | null>(null);
   const [busy, setBusy] = useState(false);
   const [showImport, setShowImport] = useState(false);
+  const [showPalette, setShowPalette] = useState(false);
   const [mobile, setMobile] = useState(false);
+  const [probingIds, setProbingIds] = useState<Set<string>>(() => new Set());
+  const [flashedIds, setFlashedIds] = useState<Set<string>>(() => new Set());
+  const [probeFailedIds, setProbeFailedIds] = useState<Set<string>>(
+    () => new Set(),
+  );
 
   const status = useQuery({
     queryKey: ["status"],
@@ -91,9 +121,31 @@ export function Shell({
 
   useEffect(() => {
     if (!toast) return;
-    const timeout = setTimeout(() => setToast(null), 5000);
+    const timeout = setTimeout(() => setToast(null), 4200);
     return () => clearTimeout(timeout);
   }, [toast]);
+
+  // Lock background scroll when mobile drawer is open (prevents iOS scroll bleed)
+  useEffect(() => {
+    if (!mobile) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [mobile]);
+
+  // Global Cmd/Ctrl + K shortcut for Command Palette
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setShowPalette((prev) => !prev);
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
 
   async function act(fn: () => Promise<unknown>, message?: string) {
     setBusy(true);
@@ -109,6 +161,141 @@ export function Shell({
       setBusy(false);
     }
   }
+
+  const probeNode = useCallback(
+    async (id: string): Promise<ProbeResult | null> => {
+      let alreadyRunning = false;
+      setProbingIds((prev) => {
+        if (prev.has(id)) {
+          alreadyRunning = true;
+          return prev;
+        }
+        const next = new Set(prev);
+        next.add(id);
+        return next;
+      });
+      if (alreadyRunning) return null;
+
+      setProbeFailedIds((prev) => {
+        if (!prev.has(id)) return prev;
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
+
+      try {
+        const result = await post<ProbeResult>(
+          `/nodes/${encodeURIComponent(id)}/probe`,
+        );
+        query.setQueryData<ProxyNode[]>(["nodes"], (old) =>
+          old?.map((n) =>
+            n.id === id
+              ? {
+                  ...n,
+                  delay_ms: result.delay_ms,
+                  probed_at: result.probed_at,
+                }
+              : n,
+          ),
+        );
+        query.setQueryData<{ node: ProxyNode; attempts: unknown[] }>(
+          ["node", id],
+          (old) =>
+            old
+              ? {
+                  ...old,
+                  node: {
+                    ...old.node,
+                    delay_ms: result.delay_ms,
+                    probed_at: result.probed_at,
+                  },
+                }
+              : old,
+        );
+        if (result.ok) {
+          setFlashedIds((prev) => new Set(prev).add(id));
+          setTimeout(() => {
+            setFlashedIds((prev) => {
+              const next = new Set(prev);
+              next.delete(id);
+              return next;
+            });
+          }, 900);
+        } else {
+          setProbeFailedIds((prev) => new Set(prev).add(id));
+          setTimeout(() => {
+            setProbeFailedIds((prev) => {
+              const next = new Set(prev);
+              next.delete(id);
+              return next;
+            });
+          }, 2600);
+        }
+        return result;
+      } catch (e) {
+        setToast({ message: (e as Error).message, error: true });
+        return null;
+      } finally {
+        setProbingIds((prev) => {
+          const next = new Set(prev);
+          next.delete(id);
+          return next;
+        });
+      }
+    },
+    [query],
+  );
+
+  const probeNodesDirect = useCallback(
+    async (ids: string[]) => {
+      if (!ids.length) return;
+      const queue = [...ids];
+      const workers = Array.from(
+        { length: Math.min(4, queue.length) },
+        async () => {
+          while (queue.length > 0) {
+            const id = queue.shift();
+            if (id) await probeNode(id);
+          }
+        },
+      );
+      await Promise.all(workers);
+    },
+    [probeNode],
+  );
+
+  const copyText = useCallback(
+    async (text: string, feedback?: string) => {
+      try {
+        if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(text);
+        } else {
+          const area = document.createElement("textarea");
+          area.value = text;
+          area.style.position = "fixed";
+          area.style.top = "-9999px";
+          area.style.opacity = "0";
+          document.body.appendChild(area);
+          area.focus();
+          area.select();
+          document.execCommand("copy");
+          document.body.removeChild(area);
+        }
+        setToast({
+          message: feedback || t("已复制到剪贴板", "Copied to clipboard"),
+          error: false,
+        });
+        return true;
+      } catch {
+        setToast({
+          message: t("复制失败，请手动复制", "Copy failed"),
+          error: true,
+        });
+        return false;
+      }
+    },
+    [t],
+  );
 
   const submit = (
     type: Job["type"],
@@ -141,6 +328,14 @@ export function Shell({
     ["/settings", t("设置", "Settings")],
   ] as const;
 
+  const mobileTabs = [
+    { path: "/dashboard", label: t("总览", "Home"), icon: Compass },
+    { path: "/nodes", label: t("节点", "Nodes"), icon: Server },
+    { path: "/sources", label: t("订阅", "Sources"), icon: Layers3 },
+    { path: "/profiles", label: t("账号", "Accounts"), icon: Users },
+    { path: "/jobs", label: t("任务", "Tasks"), icon: Activity },
+  ];
+
   const activeJobCount = (jobs.data || []).filter(active).length;
 
   const value: Context = {
@@ -155,6 +350,12 @@ export function Shell({
     busy,
     submit,
     openImport: () => setShowImport(true),
+    probeNode,
+    probeNodesDirect,
+    probingIds,
+    flashedIds,
+    probeFailedIds,
+    copyText,
   };
 
   const bindHost = settings.data?.proxy_bind || "127.0.0.1";
@@ -234,6 +435,19 @@ export function Shell({
             </div>
 
             <div className="top-nav-right">
+              <button
+                type="button"
+                className="cmd-trigger"
+                onClick={() => setShowPalette(true)}
+                aria-label={t("快捷搜索", "Quick search")}
+              >
+                <Search size={13} />
+                <span className="cmd-trigger-text">
+                  {t("搜索…", "Search…")}
+                </span>
+                <kbd className="kbd-chip">⌘K</kbd>
+              </button>
+
               <span
                 className={`gateway-status ${value.status?.running ? "online" : ""}`}
               >
@@ -305,9 +519,47 @@ export function Shell({
             </span>
           </footer>
         </main>
+
+        {!mobile && (
+          <nav
+            className="mobile-tabbar"
+            aria-label={t("快捷导航", "Quick navigation")}
+          >
+            {mobileTabs.map((tab) => {
+              const Icon = tab.icon;
+              const isActive = location.pathname.startsWith(tab.path);
+              return (
+                <button
+                  key={tab.path}
+                  type="button"
+                  className={`mobile-tab-item ${isActive ? "is-active" : ""}`}
+                  onClick={() => navigate(tab.path)}
+                  aria-current={isActive ? "page" : undefined}
+                >
+                  <span className="mobile-tab-icon">
+                    <Icon size={19} strokeWidth={isActive ? 2.2 : 1.75} />
+                    {tab.path === "/jobs" && activeJobCount > 0 && (
+                      <span className="mobile-tab-badge mono">
+                        {activeJobCount}
+                      </span>
+                    )}
+                  </span>
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+        )}
       </div>
 
       {showImport && <ImportModal onClose={() => setShowImport(false)} />}
+
+      <CommandPalette
+        open={showPalette}
+        onClose={() => setShowPalette(false)}
+        dark={dark}
+        setDark={setDark}
+      />
 
       {toast && (
         <div className={`toast ${toast.error ? "error" : ""}`} role="alert">
