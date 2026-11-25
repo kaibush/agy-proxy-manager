@@ -119,6 +119,8 @@ const test = base.extend<{ workspace: Workspace }>({
           workspace.jobs = workspace.jobs.filter(
             (job) => job.id !== path.split("/").pop(),
           );
+      } else if (path === "/api/slots/status" || path === "/api/slots") {
+        data = [];
       } else if (path === "/api/status") {
         data = {
           version: "0.3.0",

@@ -1,5 +1,66 @@
 import {test,expect} from '@playwright/test';
 const nodes=[{id:'fixture-a',key:'Example / A',name:'US A',subscription:'Example',source_id:1,delay_ms:100,status:'verified',model:'fixture',checked_at:'2026-01-01T00:00:00Z',selected:true},{id:'fixture-b',key:'Example / B',name:'Japan B',subscription:'Example',source_id:1,delay_ms:20,status:'location_restricted',model:'fixture',checked_at:'2026-01-01T00:00:00Z',selected:false}];
-test.beforeEach(async({page})=>{let auth=false;await page.route('**/api/**',async route=>{const path=new URL(route.request().url()).pathname;const method=route.request().method();let data:unknown={};if(path==='/api/auth/status')data={initialized:true};else if(path==='/api/login'){auth=true;data={ok:true}}else if(!auth){await route.fulfill({status:401,json:{error:'authentication required'}});return}else if(path==='/api/status')data={version:'0.3.0',running:true,nodes:2,sources:1,verified:1,selected:'Example / A',port:7900,active_jobs:0};else if(path==='/api/nodes')data=nodes;else if(path==='/api/sources'&&method==='GET')data=[{id:1,name:'Example',count:2,remote:true,updated_at:'2026-01-01T00:00:00Z'}];else if(path==='/api/jobs')data=[];else if(path==='/api/settings')data={core:'mihomo',agy:'agy',model:'fixture',port:7900,controller_port:17901,proxy_bind:'127.0.0.1',jobs:4,timeout:40,probe_url:'https://example.test'};else if(path==='/api/events'){await route.fulfill({status:200,contentType:'text/event-stream',body:': heartbeat\n\n'});return}else data={ok:true};await route.fulfill({json:data})});await page.goto('/');await page.getByLabel('管理员账号').fill('admin');await page.getByLabel('登录密码',{exact:true}).fill('fixture-password');await page.getByRole('button',{name:'进入控制台'}).click();await expect(page.getByRole('heading',{name:'工作空间总览'})).toBeVisible()});
+test.beforeEach(async({page})=>{let auth=false;await page.route('**/api/**',async route=>{const path=new URL(route.request().url()).pathname;const method=route.request().method();let data:unknown={};if(path==='/api/auth/status')data={initialized:true};else if(path==='/api/login'){auth=true;data={ok:true}}else if(!auth){await route.fulfill({status:401,json:{error:'authentication required'}});return}else if(path==='/api/status')data={version:'0.3.0',running:true,nodes:2,sources:1,verified:1,selected:'Example / A',port:7900,active_jobs:0};else if(path==='/api/nodes')data=nodes;else if(path==='/api/sources'&&method==='GET')data=[{id:1,name:'Example',count:2,remote:true,updated_at:'2026-01-01T00:00:00Z'}];else if(path==='/api/slots/status')data=[{name:'agy1',port:7901,node:'Example / A',current_node:'Example / B',home:'/var/lib/agy-profiles/agy1',controller_available:true,listening:true,credential:'present',process_observable:true,sessions:0,daemons:1,proxy_mismatches:0}];else if(path==='/api/slots')data=[];else if(path==='/api/jobs')data=[];else if(path==='/api/settings')data={core:'mihomo',agy:'agy',model:'fixture',port:7900,controller_port:17901,proxy_bind:'127.0.0.1',jobs:4,timeout:40,probe_url:'https://example.test'};else if(path==='/api/events'){await route.fulfill({status:200,contentType:'text/event-stream',body:': heartbeat\n\n'});return}else data={ok:true};await route.fulfill({json:data})});await page.goto('/');await page.getByLabel('管理员账号').fill('admin');await page.getByLabel('登录密码',{exact:true}).fill('fixture-password');await page.getByRole('button',{name:'进入控制台'}).click();await expect(page.getByRole('heading',{name:'工作空间总览'})).toBeVisible()});
 test('filters verified nodes and opens import dialog',async({page})=>{await page.getByRole('link',{name:'代理节点',exact:true}).click();await expect(page.locator('tbody tr')).toHaveCount(2);await page.getByRole('button',{name:'仅可用',exact:true}).click();await expect(page.locator('tbody tr')).toHaveCount(1);await page.getByRole('link',{name:'订阅管理',exact:true}).click();await page.getByRole('button',{name:'导入订阅',exact:true}).click();await expect(page.getByRole('dialog')).toBeVisible();await page.getByRole('button',{name:'YAML 配置',exact:true}).click();await expect(page.getByLabel('Clash / Mihomo 配置')).toBeVisible()});
 test('mobile dashboard stays within viewport',async({page})=>{await page.setViewportSize({width:390,height:844});expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);await page.getByRole('button',{name:'Open navigation'}).click();await expect(page.getByRole('link',{name:'设置',exact:true})).toBeVisible();await page.getByRole('link',{name:'设置',exact:true}).click();await expect(page.getByRole('heading',{name:'设置',exact:true})).toBeVisible()});
+
+test('shows live node separately from saved selection and AGY daemon status',async({page})=>{
+ await expect(page.getByText('AGY 运行中',{exact:true})).toBeVisible();
+ await page.getByRole('link',{name:'AGY 账号',exact:true}).click();
+ const card=page.locator('.profile-status-card');
+ await expect(card.getByText('Example / B',{exact:true})).toBeVisible();
+ await expect(card.getByText('Example / A',{exact:true})).toBeVisible();
+ await expect(card.getByText('会话 0 · 后台服务 1')).toBeVisible();
+ await expect(card.getByText('已保存（有效性未检测）')).toBeVisible();
+ await page.setViewportSize({width:390,height:844});
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+test('node rows show multiple account exits, distinguish default and filter by account',async({page})=>{
+ await page.route('**/api/slots/status',route=>route.fulfill({json:['agy1','agy2'].map((name,i)=>({name,port:7901+i,node:'Example / A',current_node:'Example / B',home:`/var/lib/agy-profiles/${name}`,controller_available:true,listening:true,credential:'present',process_observable:true,sessions:0,daemons:1,proxy_mismatches:0}))}));
+ await page.reload();
+ await page.getByRole('link',{name:'代理节点',exact:true}).click();
+ const rowA=page.locator('tbody tr').filter({has:page.getByRole('button',{name:'US A',exact:true})});
+ const rowB=page.locator('tbody tr').filter({has:page.getByRole('button',{name:'Japan B',exact:true})});
+ await expect(rowA.getByText('默认出口 · 7900',{exact:true})).toBeVisible();
+ await expect(rowA.getByText('agy1 · 7901',{exact:true})).toHaveCount(0);
+ await expect(rowB.getByText('agy1 · 7901',{exact:true})).toBeVisible();
+ await expect(rowB.getByText('agy2 · 7902',{exact:true})).toBeVisible();
+ await expect(rowB.getByRole('button',{name:'用于 默认出口',exact:true})).toBeVisible();
+ await page.getByLabel('筛选使用出口').selectOption('agy2');
+ await expect(page.locator('tbody tr')).toHaveCount(1);
+ await expect(rowB).toBeVisible();
+});
+
+test('node rows label saved account bindings as unknown when controller is unavailable',async({page})=>{
+ await page.route('**/api/slots/status',route=>route.fulfill({json:[{name:'agy2',port:7902,node:'Example / B',current_node:'',controller_available:false,listening:false}]}));
+ await page.reload();
+ await page.getByRole('link',{name:'代理节点',exact:true}).click();
+ await expect(page.getByText('agy2 · 7902（已配置，状态未知）',{exact:true})).toBeVisible();
+});
+
+
+test('switches agy2 only from a node row and submits verification jobs for both accounts',async({page})=>{
+ const profiles=['agy1','agy2'].map((name,i)=>({name,port:7901+i,node:'Example / B',current_node:'Example / B',credential:'present',controller_available:true,listening:true}));
+ await page.route('**/api/slots/status',route=>route.fulfill({json:profiles}));
+ const switches: {url:string,body:unknown}[]=[];
+ await page.route('**/api/slots/*/select',route=>{switches.push({url:route.request().url(),body:route.request().postDataJSON()});return route.fulfill({json:{ok:true}})});
+ const jobs: {profile:string,ids:string[]}[]=[];
+ await page.route('**/api/jobs',route=>{if(route.request().method()==='POST')jobs.push(route.request().postDataJSON());return route.fulfill({json:route.request().method()==='POST'?{id:'test'}:[]})});
+ await page.reload();
+ await page.getByRole('link',{name:'代理节点',exact:true}).click();
+ await expect(page.getByLabel('切换目标').locator('option')).toHaveCount(3);
+ await page.getByLabel('切换目标').selectOption('agy2');
+ const row=page.locator('tbody tr').filter({has:page.getByRole('button',{name:'US A',exact:true})});
+ await row.getByRole('button',{name:'用于 agy2',exact:true}).click();
+ await expect.poll(()=>switches.length).toBe(1);
+ expect(switches[0].url).toContain('/slots/agy2/select');
+ expect(switches[0].body).toEqual({node:'Example / A'});
+ await row.getByRole('button',{name:'验证此节点',exact:true}).click();
+ const dialog=page.getByRole('dialog');
+ await dialog.getByLabel('agy2',{exact:true}).check();
+ await dialog.getByRole('button',{name:'开始验证',exact:true}).click();
+ await expect.poll(()=>jobs.length).toBe(2);
+ expect(jobs.map(j=>j.profile)).toEqual(['agy1','agy2']);
+ expect(jobs.every(j=>j.ids.length===1 && j.ids[0]==='fixture-a')).toBe(true);
+});

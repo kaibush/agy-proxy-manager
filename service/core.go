@@ -87,6 +87,30 @@ func (c *Core) Config(nodes []model.Node, cfg common.Config, selected string, po
 	}
 	config := map[string]any{"mixed-port": port, "bind-address": cfg.ProxyBind, "allow-lan": cfg.ProxyBind != "127.0.0.1", "mode": "rule", "log-level": "info", "proxies": proxies, "profile": map[string]any{"store-selected": true}, "proxy-groups": []any{map[string]any{"name": "AGY", "type": "select", "proxies": keys}}, "rules": []string{"MATCH,AGY"}}
 	if controller {
+		slots, err := c.Store.Slots()
+		if err != nil {
+			return nil, err
+		}
+		groups := config["proxy-groups"].([]any)
+		listeners := []any{}
+		for _, slot := range slots {
+			if slot.Port == cfg.Port || slot.Port == cfg.ControllerPort {
+				return nil, fmt.Errorf("slot port conflicts with proxy/controller port")
+			}
+			choices := []string{slotNode(slot, nodes)}
+			for _, key := range keys {
+				if key != choices[0] {
+					choices = append(choices, key)
+				}
+			}
+			if choices[0] != "REJECT" {
+				choices = append(choices, "REJECT")
+			}
+			groups = append(groups, map[string]any{"name": slotGroup(slot.Name), "type": "select", "proxies": choices})
+			listeners = append(listeners, map[string]any{"name": slot.Name, "type": "mixed", "listen": "127.0.0.1", "port": slot.Port, "proxy": slotGroup(slot.Name)})
+		}
+		config["proxy-groups"] = groups
+		config["listeners"] = listeners
 		config["external-controller"] = fmt.Sprintf("127.0.0.1:%d", cfg.ControllerPort)
 		config["secret"] = cfg.ControllerSecret
 	} else {
@@ -262,5 +286,8 @@ func (c *Core) restoreSelection() error {
 	if selected == "" {
 		return nil
 	}
-	return c.Request(context.Background(), "/proxies/AGY", "PUT", map[string]any{"name": selected}, nil)
+	if err := c.Request(context.Background(), "/proxies/AGY", "PUT", map[string]any{"name": selected}, nil); err != nil {
+		return err
+	}
+	return c.restoreSlots()
 }

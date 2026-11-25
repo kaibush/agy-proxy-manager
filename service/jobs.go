@@ -42,8 +42,10 @@ func (e *Events) Publish(kind string) {
 }
 
 type JobInput struct {
+	Profile     string   `json:"profile"`
 	Type        string   `json:"type"`
 	IDs         []string `json:"ids"`
+	SourceID    uint     `json:"source_id"`
 	Model       string   `json:"model"`
 	Concurrency int      `json:"concurrency"`
 }
@@ -85,6 +87,22 @@ func (j *Jobs) Submit(input JobInput) (model.Job, error) {
 		return model.Job{}, fmt.Errorf("configure or provide a model before testing")
 	}
 	if input.Type != "probe" {
+		if input.Profile == "" {
+			slots, _ := j.e.Store.Slots()
+			root := os.Getenv("AGY_PROFILES_ROOT")
+			if root == "" {
+				root = "/var/lib/agy-profiles"
+			}
+			for _, slot := range slots {
+				if os.Getenv("HOME") == filepath.Join(root, slot.Name) {
+					input.Profile = slot.Name
+					break
+				}
+			}
+		}
+		if _, err := j.profileHome(input.Profile); err != nil {
+			return model.Job{}, err
+		}
 		if _, err := cfg.Executable("core"); err != nil {
 			return model.Job{}, err
 		}
@@ -98,14 +116,37 @@ func (j *Jobs) Submit(input JobInput) (model.Job, error) {
 	if input.Concurrency < 1 || input.Concurrency > 8 {
 		return model.Job{}, fmt.Errorf("concurrency must be 1–8")
 	}
-	nodes, err := j.targets(input.IDs)
+	nodes, err := j.targets(input.IDs, input.SourceID)
 	if err != nil {
 		return model.Job{}, err
 	}
 	if len(nodes) == 0 {
 		return model.Job{}, fmt.Errorf("no nodes to test")
 	}
-	job := model.Job{ID: common.RandomID()[:16], Type: input.Type, Status: "queued", Total: len(nodes), CreatedAt: time.Now().UTC()}
+	sources := distinctSources(nodes)
+	initialItems := make([]model.JobItem, 0, len(nodes))
+	for _, node := range nodes {
+		initialItems = append(initialItems, model.JobItem{
+			NodeID:       node.ID,
+			Name:         node.Name,
+			Subscription: node.Subscription,
+			State:        "queued",
+			DelayMS:      node.DelayMS,
+		})
+	}
+	job := model.Job{
+		ID:          common.RandomID()[:16],
+		Type:        input.Type,
+		Profile:     input.Profile,
+		Status:      "queued",
+		Total:       len(nodes),
+		Model:       input.Model,
+		Concurrency: input.Concurrency,
+		SourcesJSON: common.JSON(sources),
+		Sources:     sources,
+		DetailsJSON: common.JSON(initialItems),
+		CreatedAt:   time.Now().UTC(),
+	}
 	if err = j.e.Store.DB.Create(&job).Error; err != nil {
 		return job, err
 	}
@@ -126,10 +167,31 @@ func (j *Jobs) Submit(input JobInput) (model.Job, error) {
 		return job, fmt.Errorf("job queue is full")
 	}
 }
-func (j *Jobs) targets(ids []string) ([]model.Node, error) {
+func distinctSources(nodes []model.Node) []string {
+	seen := map[string]bool{}
+	out := make([]string, 0)
+	for _, n := range nodes {
+		if n.Subscription != "" && !seen[n.Subscription] {
+			seen[n.Subscription] = true
+			out = append(out, n.Subscription)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+func (j *Jobs) targets(ids []string, sourceID uint) ([]model.Node, error) {
 	nodes, err := j.e.Store.Nodes()
 	if err != nil {
 		return nil, err
+	}
+	if sourceID > 0 {
+		filtered := make([]model.Node, 0, len(nodes))
+		for _, node := range nodes {
+			if node.SourceID == sourceID {
+				filtered = append(filtered, node)
+			}
+		}
+		nodes = filtered
 	}
 	if len(ids) == 0 {
 		return nodes, nil
@@ -213,15 +275,16 @@ func (j *Jobs) execute(t task) {
 	job.Status = "running"
 	j.e.Store.DB.Save(&job)
 	j.e.Events.Publish("job")
-	nodes, err := j.targets(t.input.IDs)
+	nodes, err := j.targets(t.input.IDs, t.input.SourceID)
+	tracker := newJobTracker(j, &job, nodes)
 	if err == nil {
 		switch t.input.Type {
 		case "test":
-			err = j.test(t.ctx, &job, nodes, t.input)
+			err = j.test(t.ctx, tracker, nodes, t.input)
 		case "probe":
-			err = j.probe(t.ctx, &job, nodes, t.input.Concurrency)
+			err = j.probe(t.ctx, tracker, nodes, t.input.Concurrency, true)
 		case "best":
-			err = j.best(t.ctx, &job, nodes, t.input)
+			err = j.best(t.ctx, tracker, nodes, t.input)
 		}
 	}
 	now := time.Now().UTC()
@@ -235,16 +298,90 @@ func (j *Jobs) execute(t task) {
 		job.Status = "cancelled"
 		job.Error = "cancelled by user"
 	}
+	tracker.finalize()
 	j.e.Store.DB.Save(&job)
 	j.e.Events.Publish("job")
 }
-func (j *Jobs) advance(job *model.Job, passed bool) {
-	job.Completed++
-	if passed {
-		job.Passed++
+
+type jobTracker struct {
+	mu    sync.Mutex
+	jobs  *Jobs
+	job   *model.Job
+	items []model.JobItem
+	index map[string]int
+}
+
+func newJobTracker(jobs *Jobs, job *model.Job, nodes []model.Node) *jobTracker {
+	items := make([]model.JobItem, 0, len(nodes))
+	index := make(map[string]int, len(nodes))
+	for i, n := range nodes {
+		index[n.ID] = i
+		items = append(items, model.JobItem{
+			NodeID:       n.ID,
+			Name:         n.Name,
+			Subscription: n.Subscription,
+			State:        "queued",
+			DelayMS:      n.DelayMS,
+		})
 	}
-	j.e.Store.DB.Save(job)
-	j.e.Events.Publish("changed")
+	sources := distinctSources(nodes)
+	job.Total = len(nodes)
+	job.SourcesJSON = common.JSON(sources)
+	job.Sources = sources
+	job.DetailsJSON = common.JSON(items)
+	return &jobTracker{jobs: jobs, job: job, items: items, index: index}
+}
+
+func (tr *jobTracker) markRunning(nodeID string) {
+	tr.mu.Lock()
+	defer tr.mu.Unlock()
+	if i, ok := tr.index[nodeID]; ok {
+		tr.items[i].State = "running"
+		tr.items[i].UpdatedAt = time.Now().UTC().Format(time.RFC3339)
+		tr.job.DetailsJSON = common.JSON(tr.items)
+		tr.jobs.e.Store.DB.Model(&model.Job{}).Where("id = ?", tr.job.ID).Update("details", tr.job.DetailsJSON)
+		tr.jobs.e.Events.Publish("changed")
+	}
+}
+
+func (tr *jobTracker) record(nodeID string, fn func(*model.JobItem), advance bool, passed bool) {
+	tr.mu.Lock()
+	defer tr.mu.Unlock()
+	if i, ok := tr.index[nodeID]; ok {
+		fn(&tr.items[i])
+		tr.items[i].UpdatedAt = time.Now().UTC().Format(time.RFC3339)
+	}
+	if advance {
+		tr.job.Completed++
+		if passed {
+			tr.job.Passed++
+		}
+	}
+	tr.job.DetailsJSON = common.JSON(tr.items)
+	tr.jobs.e.Store.DB.Save(tr.job)
+	tr.jobs.e.Events.Publish("changed")
+}
+
+func (tr *jobTracker) resetCounts(total int) {
+	tr.mu.Lock()
+	defer tr.mu.Unlock()
+	tr.job.Total = total
+	tr.job.Completed = 0
+	tr.job.Passed = 0
+	tr.job.DetailsJSON = common.JSON(tr.items)
+	tr.jobs.e.Store.DB.Save(tr.job)
+	tr.jobs.e.Events.Publish("changed")
+}
+
+func (tr *jobTracker) finalize() {
+	tr.mu.Lock()
+	defer tr.mu.Unlock()
+	for i := range tr.items {
+		if tr.items[i].State == "running" {
+			tr.items[i].State = "cancelled"
+		}
+	}
+	tr.job.DetailsJSON = common.JSON(tr.items)
 }
 
 type testResult struct {
@@ -253,7 +390,7 @@ type testResult struct {
 	err      error
 }
 
-func (j *Jobs) test(ctx context.Context, job *model.Job, nodes []model.Node, input JobInput) error {
+func (j *Jobs) test(ctx context.Context, tr *jobTracker, nodes []model.Node, input JobInput) error {
 	work := make(chan model.Node)
 	results := make(chan testResult, input.Concurrency)
 	var wg sync.WaitGroup
@@ -262,7 +399,8 @@ func (j *Jobs) test(ctx context.Context, job *model.Job, nodes []model.Node, inp
 		go func() {
 			defer wg.Done()
 			for node := range work {
-				attempts, err := j.verify(ctx, node, input.Model)
+				tr.markRunning(node.ID)
+				attempts, err := j.verify(ctx, node, input.Model, input.Profile)
 				select {
 				case results <- testResult{node, attempts, err}:
 				case <-ctx.Done():
@@ -285,6 +423,7 @@ func (j *Jobs) test(ctx context.Context, job *model.Job, nodes []model.Node, inp
 	for result := range results {
 		passed := len(result.attempts) == 2 && result.attempts[0].OK && result.attempts[1].OK
 		status := "verified"
+		errMsg := ""
 		if !passed {
 			status = "request_failed"
 			if len(result.attempts) > 0 {
@@ -292,15 +431,26 @@ func (j *Jobs) test(ctx context.Context, job *model.Job, nodes []model.Node, inp
 			}
 			if result.err != nil {
 				status = "test_failed"
+				errMsg = result.err.Error()
 			}
 		}
 		now := time.Now().UTC()
-		j.e.Store.DB.Model(&model.Node{}).Where("id = ?", result.node.ID).Updates(map[string]any{"status": status, "model": input.Model, "checked_at": now, "attempts": common.JSON(result.attempts)})
-		j.advance(job, passed)
+		j.e.Store.DB.Model(&model.Node{}).Where("id = ?", result.node.ID).Updates(map[string]any{"status": status, "model": input.Model, "verified_profile": input.Profile, "checked_at": now, "attempts": common.JSON(result.attempts)})
+		j.saveVerification(result.node.ID, input.Profile, input.Model, status, now)
+		tr.record(result.node.ID, func(item *model.JobItem) {
+			item.State = status
+			item.OK = passed
+			item.Error = errMsg
+			item.Attempts = result.attempts
+		}, true, passed)
 	}
 	return ctx.Err()
 }
-func (j *Jobs) verify(ctx context.Context, node model.Node, modelID string) ([]model.Attempt, error) {
+func (j *Jobs) verify(ctx context.Context, node model.Node, modelID, profile string) ([]model.Attempt, error) {
+	home, err := j.profileHome(profile)
+	if err != nil {
+		return nil, err
+	}
 	cfg, err := j.e.Store.Config()
 	if err != nil {
 		return nil, err
@@ -403,7 +553,7 @@ func (j *Jobs) verify(ctx context.Context, node model.Node, modelID string) ([]m
 		begin := time.Now()
 		callCtx, cancel := context.WithTimeout(ctx, time.Duration(cfg.Timeout)*time.Second)
 		request := exec.CommandContext(callCtx, agy, "--model", modelID, "--print-timeout", fmt.Sprintf("%ds", cfg.Timeout), "-p", "hi")
-		request.Env = cfg.Environment(port)
+		request.Env = verificationEnvironment(cfg.Environment(port), home, port)
 		output, err := request.CombinedOutput()
 		elapsed := time.Since(begin).Seconds()
 		status := "success"
@@ -428,7 +578,7 @@ func (j *Jobs) verify(ctx context.Context, node model.Node, modelID string) ([]m
 	}
 	return attempts, nil
 }
-func (j *Jobs) probe(ctx context.Context, job *model.Job, nodes []model.Node, concurrency int) error {
+func (j *Jobs) probe(ctx context.Context, tr *jobTracker, nodes []model.Node, concurrency int, countProgress bool) error {
 	if err := j.e.Core.Start(); err != nil {
 		return err
 	}
@@ -444,6 +594,7 @@ func (j *Jobs) probe(ctx context.Context, job *model.Job, nodes []model.Node, co
 		go func() {
 			defer wg.Done()
 			for n := range work {
+				tr.markRunning(n.ID)
 				ms, err := j.e.Core.Delay(ctx, n)
 				select {
 				case results <- struct {
@@ -475,16 +626,29 @@ func (j *Jobs) probe(ctx context.Context, job *model.Job, nodes []model.Node, co
 			ms = &result.ms
 		}
 		j.e.Store.DB.Model(&model.Node{}).Where("id = ?", result.node.ID).Updates(map[string]any{"delay_ms": ms, "probed_at": now})
-		j.advance(job, ms != nil)
+		errMsg := ""
+		if result.err != nil {
+			errMsg = result.err.Error()
+		}
+		tr.record(result.node.ID, func(item *model.JobItem) {
+			item.DelayMS = ms
+			item.OK = ms != nil
+			if ms != nil {
+				item.State = "reachable"
+				item.Error = ""
+			} else {
+				item.State = "unreachable"
+				item.Error = errMsg
+			}
+		}, countProgress, ms != nil)
 	}
 	return ctx.Err()
 }
-func (j *Jobs) best(ctx context.Context, job *model.Job, nodes []model.Node, input JobInput) error {
-	probeJob := *job
-	if err := j.probe(ctx, &probeJob, nodes, input.Concurrency); err != nil {
+func (j *Jobs) best(ctx context.Context, tr *jobTracker, nodes []model.Node, input JobInput) error {
+	if err := j.probe(ctx, tr, nodes, input.Concurrency, false); err != nil {
 		return err
 	}
-	current, err := j.targets(input.IDs)
+	current, err := j.targets(input.IDs, input.SourceID)
 	if err != nil {
 		return err
 	}
@@ -495,28 +659,52 @@ func (j *Jobs) best(ctx context.Context, job *model.Job, nodes []model.Node, inp
 		}
 	}
 	sort.SliceStable(nodes, func(a, b int) bool {
-		av := nodes[a].Status == "verified" && nodes[a].Model == input.Model
-		bv := nodes[b].Status == "verified" && nodes[b].Model == input.Model
+		av := nodes[a].Status == "verified" && nodes[a].Model == input.Model && nodes[a].VerifiedProfile == input.Profile
+		bv := nodes[b].Status == "verified" && nodes[b].Model == input.Model && nodes[b].VerifiedProfile == input.Profile
 		if av != bv {
 			return av
 		}
 		return *nodes[a].DelayMS < *nodes[b].DelayMS
 	})
-	job.Completed = 0
-	job.Passed = 0
+	tr.resetCounts(len(nodes))
 	for _, node := range nodes {
-		attempts, err := j.verify(ctx, node, input.Model)
+		tr.markRunning(node.ID)
+		attempts, err := j.verify(ctx, node, input.Model, input.Profile)
 		passed := err == nil && len(attempts) == 2 && attempts[0].OK && attempts[1].OK
 		status := "request_failed"
+		errMsg := ""
 		if passed {
 			status = "verified"
 		} else if len(attempts) > 0 {
 			status = attempts[len(attempts)-1].Status
 		}
+		if err != nil {
+			status = "test_failed"
+			errMsg = err.Error()
+		}
 		now := time.Now().UTC()
-		j.e.Store.DB.Model(&model.Node{}).Where("id = ?", node.ID).Updates(map[string]any{"status": status, "model": input.Model, "checked_at": now, "attempts": common.JSON(attempts)})
-		j.advance(job, passed)
+		j.e.Store.DB.Model(&model.Node{}).Where("id = ?", node.ID).Updates(map[string]any{"status": status, "model": input.Model, "verified_profile": input.Profile, "checked_at": now, "attempts": common.JSON(attempts)})
+		j.saveVerification(node.ID, input.Profile, input.Model, status, now)
+		tr.record(node.ID, func(item *model.JobItem) {
+			item.State = status
+			item.OK = passed
+			item.Error = errMsg
+			item.Attempts = attempts
+		}, true, passed)
 		if passed {
+			if input.Profile != "" {
+				slots, err := j.e.Store.Slots()
+				if err != nil {
+					return err
+				}
+				for i := range slots {
+					if slots[i].Name == input.Profile {
+						slots[i].Node = node.Key
+						return j.e.setSlots(slots)
+					}
+				}
+				return fmt.Errorf("profile endpoint no longer exists")
+			}
 			return j.e.Core.Switch(node.ID)
 		}
 		if ctx.Err() != nil {

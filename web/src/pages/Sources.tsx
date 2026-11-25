@@ -1,6 +1,6 @@
 import {
   Clock,
-  Layers3,
+  Play,
   Plus,
   RefreshCw,
   ShieldCheck,
@@ -11,70 +11,97 @@ import { useApp, timeLabel } from "../context";
 import { PageTitle } from "../components/ui";
 
 export function Sources() {
-  const { t, sources, nodes, openImport, act, busy, lang, status } = useApp();
+  const { t, sources, nodes, openImport, act, busy, lang, status, submit } =
+    useApp();
+
   return (
     <>
       <PageTitle
         title={t("订阅管理", "Subscriptions")}
         description={t(
-          "你的节点，你的配置。导入后独立保存，不依赖其他代理软件。",
-          "Your nodes, your configuration. Saved independently after import.",
+          "导入后在本机独立保存，更新时自动保留未变更节点的验证结果。",
+          "Saved locally after import. Unchanged nodes retain their verification status on refresh.",
         )}
       >
         <button className="button primary" onClick={openImport}>
-          <Plus size={17} />
+          <Plus size={15} />
           {t("导入订阅", "Import subscription")}
         </button>
       </PageTitle>
+
       <div className="source-grid">
         {sources.map((source) => {
           const available = nodes.filter(
             (n) => n.source_id === source.id && n.status === "verified",
           ).length;
+          const pct =
+            source.count > 0 ? Math.round((available / source.count) * 100) : 0;
+
           return (
             <section className="source-card" key={source.id}>
               <div className="source-card-top">
-                <span className="source-emblem">
-                  <Layers3 size={24} />
-                </span>
-                <span className="badge neutral">
+                <span className="source-kind-pill">
                   {source.remote
                     ? t("在线订阅", "Subscription URL")
-                    : t("本地导入", "Local import")}
+                    : t("本地导入", "Local file")}
                 </span>
+                <span className="ratio-pill">{pct}%</span>
               </div>
-              <h2>{source.name}</h2>
-              <p>
-                {t("已独立保存的节点来源", "An independently saved source")}
-              </p>
-              <div className="source-card-stats">
-                <div>
-                  <strong>{source.count}</strong>
-                  <span>{t("节点", "nodes")}</span>
+
+              <div className="source-card-body">
+                <h2>{source.name}</h2>
+                <div className="source-updated">
+                  <Clock size={12} />
+                  <span>
+                    {t("上次更新", "Updated")}{" "}
+                    {timeLabel(source.updated_at, lang)}
+                  </span>
                 </div>
-                <div>
-                  <strong className="green-text">{available}</strong>
-                  <span>{t("验证可用", "verified")}</span>
+
+                <div className="source-metrics">
+                  <div>
+                    <span className="source-metric-label">
+                      {t("节点总数", "Total nodes")}
+                    </span>
+                    <strong className="mono">{source.count}</strong>
+                  </div>
+                  <div>
+                    <span className="source-metric-label">
+                      {t("验证可用", "Verified")}
+                    </span>
+                    <strong className="mono good">{available}</strong>
+                  </div>
+                </div>
+
+                <div className="thin-track" aria-hidden="true">
+                  <span style={{ width: `${pct}%` }} />
                 </div>
               </div>
-              <div className="source-updated">
-                <Clock size={14} />
-                {t("上次更新", "Updated")} {timeLabel(source.updated_at, lang)}
-              </div>
-              <div className="source-card-actions">
-                <button
-                  className="button small"
-                  disabled={busy || !source.remote}
-                  onClick={() =>
-                    act(
-                      () => post(`/sources/${source.id}/update`),
-                      t("订阅更新完成", "Subscription updated"),
-                    )
-                  }
-                >
-                  <RefreshCw size={15} />
-                  {t("更新订阅", "Update")}
-                </button>
+
+              <div className="source-card-foot">
+                <div className="source-foot-left">
+                  <button
+                    className="button small"
+                    disabled={busy || !source.remote}
+                    onClick={() =>
+                      act(
+                        () => post(`/sources/${source.id}/update`),
+                        t("订阅更新完成", "Subscription updated"),
+                      )
+                    }
+                  >
+                    <RefreshCw size={13} />
+                    {t("更新订阅", "Update")}
+                  </button>
+                  <button
+                    className="button small"
+                    disabled={busy || source.count === 0}
+                    onClick={() => submit("test", [], "", undefined, source.id)}
+                  >
+                    <Play size={12} />
+                    {t("验证", "Verify")}
+                  </button>
+                </div>
                 <button
                   className="button small danger"
                   aria-label={t(
@@ -116,40 +143,39 @@ export function Sources() {
                       );
                   }}
                 >
-                  <Trash2 size={16} />
+                  <Trash2 size={13} />
                   {t("删除订阅", "Delete")}
                 </button>
               </div>
             </section>
           );
         })}
-        <button className="add-source-card" onClick={openImport}>
-          <span className="empty-icon">
-            <Plus size={24} />
+
+        <button className="add-source-slot" onClick={openImport}>
+          <span className="slot-plus">
+            <Plus size={19} />
           </span>
           <strong>{t("添加一个新来源", "Add another source")}</strong>
           <span>
-            {t(
-              "订阅 URL · YAML · 节点链接",
-              "Subscription URL · YAML · Node URI",
-            )}
+            {t("订阅 URL · YAML · 节点链接", "URL · YAML · Node URI")}
           </span>
         </button>
       </div>
-      <section className="panel source-help">
-        <ShieldCheck size={23} />
-        <div>
-          <h3>
-            {t("导入一次，独立运行。", "Import once. Run independently.")}
-          </h3>
-          <p>
+
+      <div className="isolation-banner">
+        <ShieldCheck size={16} />
+        <div className="isolation-copy">
+          <strong>
+            {t("私密链接仅留存本机", "Private URLs remain strictly local")}
+          </strong>
+          <span>
             {t(
-              "订阅的私密链接只保存在本机，不会显示在面板或打包到项目中。更新时保留未变更节点的验证结果。",
-              "Private subscription URLs stay on this machine. They are not exposed in the panel or bundled with the project. Unchanged nodes retain their verification results.",
+              "订阅链接不会回显到界面或打包进产物；更新订阅时未改动节点会保留既有验证结果。",
+              "Subscription URLs are never exposed back to the UI; unchanged nodes preserve previous verification results.",
             )}
-          </p>
+          </span>
         </div>
-      </section>
+      </div>
     </>
   );
 }

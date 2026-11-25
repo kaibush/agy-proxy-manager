@@ -28,6 +28,7 @@ export interface Context {
     ids?: string[],
     model?: string,
     concurrency?: number,
+    sourceId?: number,
   ) => Promise<boolean>;
   openImport: () => void;
 }
@@ -51,6 +52,9 @@ export function timeLabel(value: string | null | undefined, lang: Lang) {
 export function statusLabel(status: string, t: Translator) {
   const labels: Record<string, [string, string]> = {
     verified: ["验证可用", "Verified"],
+    reachable: ["测速连通", "Reachable"],
+    unreachable: ["连接失败", "Unreachable"],
+    skipped: ["已跳过", "Skipped"],
     location_restricted: ["地区限制", "Location restricted"],
     request_failed: ["请求失败", "Request failed"],
     test_failed: ["测试失败", "Test failed"],

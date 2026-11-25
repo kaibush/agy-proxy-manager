@@ -1,12 +1,6 @@
+import { Slots } from "./Slots";
 import { useEffect, useState, type FormEvent } from "react";
-import {
-  Check,
-  Loader2,
-  Radio,
-  ShieldCheck,
-  SlidersHorizontal,
-  Terminal,
-} from "lucide-react";
+import { Check, Loader2, ShieldCheck } from "lucide-react";
 import { api, post, type Settings } from "../api";
 import { useApp } from "../context";
 import { PageTitle } from "../components/ui";
@@ -14,17 +8,21 @@ import { PageTitle } from "../components/ui";
 export function SettingsPage() {
   const { t, settings, status, act, busy } = useApp();
   const [form, setForm] = useState<Settings | null>(settings || null);
+
   useEffect(() => {
     if (settings) setForm(settings);
   }, [settings]);
+
   const field = (key: keyof Settings, value: string | number) =>
     setForm((old) => (old ? { ...old, [key]: value } : old));
+
   if (!form)
     return (
-      <div className="empty">
-        <Loader2 className="spin" />
+      <div className="empty-state">
+        <Loader2 className="spin" size={20} />
       </div>
     );
+
   async function save(e: FormEvent) {
     e.preventDefault();
     await act(
@@ -42,53 +40,55 @@ export function SettingsPage() {
       t("设置已保存并应用", "Settings saved and applied"),
     );
   }
+
   return (
     <>
       <PageTitle
         title={t("设置", "Settings")}
         description={t(
-          "配置可执行文件、模型和代理入口。所有设置都独立保存。",
-          "Configure executables, the model and local proxy endpoints. Settings are saved independently.",
+          "配置可执行文件、默认验证模型与本地代理监听参数。",
+          "Configure executables, default verification model, and local proxy listener.",
         )}
       />
-      <form className="settings-form" onSubmit={save}>
-        <section className="panel settings-section">
-          <div className="settings-section-title">
-            <span className="stat-icon blue">
-              <Terminal size={21} />
-            </span>
-            <div>
-              <h2>{t("运行环境", "Runtime")}</h2>
-              <p>
-                {t(
-                  "使用你自己安装并已登录的 AGY。",
-                  "Use your own installed, authenticated AGY CLI.",
-                )}
-              </p>
-            </div>
+
+      <Slots />
+      <form className="config-card" onSubmit={save}>
+        <section className="config-group">
+          <div className="config-aside">
+            <h2>{t("运行环境", "Runtime")}</h2>
+            <p>
+              {t(
+                "调用本机已安装并完成认证的 Mihomo 内核与 AGY CLI。",
+                "Uses your locally installed Mihomo core and authenticated AGY CLI.",
+              )}
+            </p>
           </div>
-          <div className="form-grid">
-            <label>
-              {t("Mihomo 可执行文件", "Mihomo executable")}
+
+          <div className="config-fields">
+            <label className="field">
+              <span>{t("Mihomo 可执行文件", "Mihomo executable")}</span>
               <input
+                className="mono"
                 value={form.core}
                 onChange={(e) => field("core", e.target.value)}
                 required
                 placeholder="mihomo"
               />
             </label>
-            <label>
-              {t("AGY 可执行文件", "AGY executable")}
+            <label className="field">
+              <span>{t("AGY 可执行文件", "AGY executable")}</span>
               <input
+                className="mono"
                 value={form.agy}
                 onChange={(e) => field("agy", e.target.value)}
                 required
                 placeholder="agy"
               />
             </label>
-            <label className="wide">
-              {t("默认模型 ID", "Default model ID")}
+            <label className="field span-2">
+              <span>{t("默认模型 ID", "Default model ID")}</span>
               <input
+                className="mono"
                 value={form.model}
                 onChange={(e) => field("model", e.target.value)}
                 placeholder="YOUR_MODEL_ID"
@@ -102,25 +102,23 @@ export function SettingsPage() {
             </label>
           </div>
         </section>
-        <section className="panel settings-section">
-          <div className="settings-section-title">
-            <span className="stat-icon green">
-              <Radio size={21} />
-            </span>
-            <div>
-              <h2>{t("代理入口", "Proxy endpoints")}</h2>
-              <p>
-                {t(
-                  "为指定应用提供 HTTP 和 SOCKS 代理。",
-                  "Provide HTTP and SOCKS proxy endpoints for selected apps.",
-                )}
-              </p>
-            </div>
+
+        <section className="config-group">
+          <div className="config-aside">
+            <h2>{t("代理入口", "Proxy endpoints")}</h2>
+            <p>
+              {t(
+                "为指定应用提供独立的 HTTP 与 SOCKS5 混合端口。",
+                "Provides an isolated mixed HTTP/SOCKS5 listener for target apps.",
+              )}
+            </p>
           </div>
-          <div className="form-grid">
-            <label>
-              {t("代理端口", "Proxy port")}
+
+          <div className="config-fields">
+            <label className="field">
+              <span>{t("代理端口", "Proxy port")}</span>
               <input
+                className="mono"
                 type="number"
                 min={1}
                 max={65535}
@@ -129,9 +127,10 @@ export function SettingsPage() {
                 required
               />
             </label>
-            <label>
-              {t("控制端口", "Controller port")}
+            <label className="field">
+              <span>{t("控制端口", "Controller port")}</span>
               <input
+                className="mono"
                 type="number"
                 min={1}
                 max={65535}
@@ -142,9 +141,10 @@ export function SettingsPage() {
                 required
               />
             </label>
-            <label className="wide">
-              {t("代理监听地址", "Proxy bind address")}
+            <label className="field span-2">
+              <span>{t("代理监听地址", "Proxy bind address")}</span>
               <input
+                className="mono"
                 value={form.proxy_bind}
                 onChange={(e) => field("proxy_bind", e.target.value)}
                 required
@@ -158,25 +158,23 @@ export function SettingsPage() {
             </label>
           </div>
         </section>
-        <section className="panel settings-section">
-          <div className="settings-section-title">
-            <span className="stat-icon purple">
-              <SlidersHorizontal size={21} />
-            </span>
-            <div>
-              <h2>{t("测试偏好", "Test preferences")}</h2>
-              <p>
-                {t(
-                  "在验证速度和连接稳定性之间选择合适的配置。",
-                  "Choose the right balance of verification speed and connection stability.",
-                )}
-              </p>
-            </div>
+
+        <section className="config-group">
+          <div className="config-aside">
+            <h2>{t("测试偏好", "Test preferences")}</h2>
+            <p>
+              {t(
+                "调整验证并发度、超时阈值与延迟探测目标地址。",
+                "Tune worker concurrency, per-request timeout, and latency probe target.",
+              )}
+            </p>
           </div>
-          <div className="form-grid">
-            <label>
-              {t("默认并发数", "Default concurrency")}
+
+          <div className="config-fields">
+            <label className="field">
+              <span>{t("默认并发数", "Default concurrency")}</span>
               <select
+                className="mono"
                 value={form.jobs}
                 onChange={(e) => field("jobs", Number(e.target.value))}
               >
@@ -185,9 +183,12 @@ export function SettingsPage() {
                 ))}
               </select>
             </label>
-            <label>
-              {t("单次请求超时（秒）", "Request timeout (seconds)")}
+            <label className="field">
+              <span>
+                {t("单次请求超时（秒）", "Request timeout (seconds)")}
+              </span>
               <input
+                className="mono"
                 type="number"
                 min={1}
                 max={300}
@@ -196,9 +197,10 @@ export function SettingsPage() {
                 required
               />
             </label>
-            <label className="wide">
-              {t("测速 URL", "Latency URL")}
+            <label className="field span-2">
+              <span>{t("测速 URL", "Latency URL")}</span>
               <input
+                className="mono"
                 type="url"
                 value={form.probe_url}
                 onChange={(e) => field("probe_url", e.target.value)}
@@ -207,17 +209,18 @@ export function SettingsPage() {
             </label>
           </div>
         </section>
-        <div className="settings-actions">
-          <span>
-            <ShieldCheck size={16} />
+
+        <div className="config-submit-bar">
+          <span className="config-hint">
+            <ShieldCheck size={15} />
             {t("不修改系统代理或 TUN", "No changes to system proxy or TUN")}
           </span>
           <button className="button primary" disabled={busy}>
             {busy ? (
-              <Loader2 className="spin" size={17} />
+              <Loader2 className="spin" size={15} />
             ) : (
-              <Check size={17} />
-            )}{" "}
+              <Check size={15} />
+            )}
             {t("保存并应用", "Save and apply")}
           </button>
         </div>

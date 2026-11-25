@@ -1,3 +1,4 @@
+import { Profiles } from "../pages/Profiles";
 import { useEffect, useState } from "react";
 import {
   NavLink,
@@ -10,7 +11,6 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
   CheckCircle2,
-  ChevronRight,
   Globe2,
   Layers3,
   LayoutDashboard,
@@ -18,7 +18,6 @@ import {
   Menu,
   Moon,
   Settings2,
-  ShieldCheck,
   Sun,
   X,
 } from "lucide-react";
@@ -71,6 +70,7 @@ export function Shell({
   const [showImport, setShowImport] = useState(false);
   const [mobile, setMobile] = useState(false);
   const location = useLocation();
+
   const status = useQuery({
     queryKey: ["status"],
     queryFn: () => api<ProxyStatus>("/status"),
@@ -93,6 +93,7 @@ export function Shell({
     queryKey: ["settings"],
     queryFn: () => api<Settings>("/settings"),
   });
+
   useEffect(() => {
     const events = new EventSource(apiURL("/events"));
     let timer: ReturnType<typeof setTimeout>;
@@ -106,11 +107,13 @@ export function Shell({
       events.close();
     };
   }, [query]);
+
   useEffect(() => {
     if (!toast) return;
     const timeout = setTimeout(() => setToast(null), 5000);
     return () => clearTimeout(timeout);
   }, [toast]);
+
   async function act(fn: () => Promise<unknown>, message?: string) {
     setBusy(true);
     try {
@@ -125,17 +128,20 @@ export function Shell({
       setBusy(false);
     }
   }
+
   const submit = (
     type: Job["type"],
     ids?: string[],
     model?: string,
     concurrency?: number,
+    sourceId?: number,
   ) =>
     act(
       () =>
         post("/jobs", {
           type,
           ids: ids || [],
+          source_id: sourceId || 0,
           model: model || "",
           concurrency: concurrency || settings.data?.jobs || 4,
         }),
@@ -144,14 +150,19 @@ export function Shell({
         "Task queued. View progress in Tasks.",
       ),
     );
+
   const nav = [
     ["/dashboard", LayoutDashboard, t("总览", "Overview")],
     ["/nodes", Globe2, t("代理节点", "Proxy nodes")],
     ["/sources", Layers3, t("订阅管理", "Subscriptions")],
     ["/jobs", Activity, t("测试任务", "Tasks")],
+    ["/profiles", Activity, t("AGY 账号", "AGY accounts")],
     ["/settings", Settings2, t("设置", "Settings")],
   ] as const;
+
   const current = nav.find((n) => location.pathname.startsWith(n[0]));
+  const activeJobCount = (jobs.data || []).filter(active).length;
+
   const value: Context = {
     t,
     lang,
@@ -165,111 +176,134 @@ export function Shell({
     submit,
     openImport: () => setShowImport(true),
   };
+
+  const bindHost = settings.data?.proxy_bind || "127.0.0.1";
+  const proxyPort = status.data?.port || settings.data?.port || 7900;
+
   return (
     <AppContext.Provider value={value}>
       <div className={`app-shell ${mobile ? "mobile-open" : ""}`}>
         <aside className="sidebar">
-          <div className="brand">
+          <div className="sidebar-brand">
             <Logo />
-            <div>
-              <strong>
-                AGY <span>Proxy</span>
-              </strong>
-              <small>MANAGER</small>
+            <div className="brand-copy">
+              <strong>AGY Proxy</strong>
+              <small>v{value.status?.version || "0.3.0"}</small>
             </div>
             <button
               className="icon-button mobile-only"
               onClick={() => setMobile(false)}
               aria-label="Close navigation"
             >
-              <X size={19} />
+              <X size={18} />
             </button>
           </div>
-          <span className="nav-label">{t("工作空间", "WORKSPACE")}</span>
-          <nav>
+
+          <nav className="side-nav">
             {nav.map(([path, Icon, label]) => (
               <NavLink key={path} to={path} onClick={() => setMobile(false)}>
-                <Icon size={19} />
-                {label}
-                {path === "/jobs" && value.jobs.some(active) && (
-                  <span className="nav-count">
-                    {value.jobs.filter(active).length}
+                <Icon size={17} strokeWidth={1.85} aria-hidden="true" />
+                <span className="nav-text">{label}</span>
+                {path === "/jobs" && activeJobCount > 0 && (
+                  <span className="nav-count mono" aria-hidden="true">
+                    {activeJobCount}
                   </span>
                 )}
               </NavLink>
             ))}
           </nav>
-          <div className="sidebar-bottom">
-            <div className="isolation-note">
-              <ShieldCheck size={20} />
-              <strong>{t("独立代理，安心运行", "Isolated by design")}</strong>
-              <p>
+
+          <div className="sidebar-footer">
+            <div className="gateway-pill">
+              <div className="gateway-head">
+                <span className="gateway-title">
+                  <span
+                    className={`pulse-dot ${value.status?.running ? "live" : ""}`}
+                  />
+                  {value.status?.running
+                    ? t("本地入口运行中", "Gateway active")
+                    : t("本地入口已停止", "Gateway idle")}
+                </span>
+              </div>
+              <div className="gateway-addr mono">
+                {bindHost}:{proxyPort}
+              </div>
+              <p className="gateway-note">
                 {t(
-                  "只代理指定应用\n保留其他服务的直连出口",
-                  "Proxy selected applications.\nKeep other services direct.",
+                  "仅代理指定应用，不修改系统代理或 TUN",
+                  "Isolated local port. System proxy untouched.",
                 )}
               </p>
             </div>
-            <div className="sidebar-version">
-              <span className="online-dot" /> AGY Proxy Manager{" "}
-              <span>v{value.status?.version || "0.3.0"}</span>
-            </div>
           </div>
         </aside>
+
         {mobile && (
           <div className="sidebar-overlay" onClick={() => setMobile(false)} />
         )}
+
         <div className="workspace">
           <header className="topbar">
-            <div className="breadcrumb">
+            <div className="topbar-left">
               <button
                 className="icon-button mobile-only"
                 onClick={() => setMobile(true)}
                 aria-label="Open navigation"
               >
-                <Menu size={20} />
+                <Menu size={18} />
               </button>
-              <span>Workspace</span>
-              <ChevronRight size={14} />
-              <strong>{current?.[2] || t("总览", "Overview")}</strong>
-            </div>
-            <div className="topbar-actions">
-              <span
-                className={`connection-pill ${value.status?.running ? "connected" : ""}`}
-              >
-                <span className="online-dot" />
-                {value.status?.running
-                  ? t("代理运行中", "Proxy online")
-                  : t("代理已停止", "Proxy offline")}
+              <span className="topbar-title">
+                {current?.[2] || t("总览", "Overview")}
               </span>
-              <button
-                className="button subtle language"
-                onClick={() => setLang(lang === "zh" ? "en" : "zh")}
+            </div>
+
+            <div className="topbar-right">
+              <span
+                className={`status-pill ${value.status?.running ? "online" : ""}`}
               >
-                {lang === "zh" ? "EN" : "中文"}
-              </button>
-              <button
-                className="icon-button"
-                onClick={() => setDark(!dark)}
-                aria-label={t("切换主题", "Change theme")}
-              >
-                {dark ? <Sun size={19} /> : <Moon size={19} />}
-              </button>
-              <button
-                className="icon-button"
-                title={t("退出", "Sign out")}
-                onClick={() =>
-                  act(async () => {
-                    await post("/logout");
-                    query.clear();
-                    logout();
-                  })
-                }
-              >
-                <LogOut size={19} />
-              </button>
+                <span
+                  className={`pulse-dot ${value.status?.running ? "live" : ""}`}
+                />
+                <span>
+                  {value.status?.running
+                    ? t("代理运行中", "Proxy online")
+                    : t("代理已停止", "Proxy offline")}
+                </span>
+                <code className="mono status-port">:{proxyPort}</code>
+              </span>
+
+              <div className="topbar-tools">
+                <button
+                  className="pill-toggle"
+                  onClick={() => setLang(lang === "zh" ? "en" : "zh")}
+                >
+                  {lang === "zh" ? "EN" : "中文"}
+                </button>
+                <button
+                  className="icon-button"
+                  onClick={() => setDark(!dark)}
+                  aria-label={t("切换主题", "Change theme")}
+                >
+                  {dark ? <Sun size={16} /> : <Moon size={16} />}
+                </button>
+                <button
+                  className="icon-button"
+                  title={t("退出", "Sign out")}
+                  aria-label={t("退出", "Sign out")}
+                  onClick={() =>
+                    act(async () => {
+                      await post("/logout");
+                      query.clear();
+                      logout();
+                    })
+                  }
+                >
+                  <LogOut size={16} />
+                </button>
+              </div>
             </div>
           </header>
+
           <main className="main-content">
             <Routes>
               <Route path="/" element={<Navigate to="/dashboard" replace />} />
@@ -277,32 +311,38 @@ export function Shell({
               <Route path="/nodes" element={<Nodes />} />
               <Route path="/sources" element={<Sources />} />
               <Route path="/jobs" element={<Tasks />} />
+              <Route path="/profiles" element={<Profiles />} />
               <Route path="/settings" element={<SettingsPage />} />
               <Route path="*" element={<Navigate to="/dashboard" replace />} />
             </Routes>
+
             <footer className="page-footer">
               <span>AGY Proxy Manager</span>
               <span>
                 {t(
-                  "更可靠的出口，更专注的工作。",
-                  "A reliable exit. Room to focus.",
+                  "独立出口 · 并发实测 · 零系统入侵",
+                  "Isolated exit · Concurrent verification · Zero system mutation",
                 )}
               </span>
             </footer>
           </main>
         </div>
       </div>
-      {showImport && <ImportModal onClose={() => setShowImport(false)} />}{" "}
+
+      {showImport && <ImportModal onClose={() => setShowImport(false)} />}
+
       {toast && (
         <div className={`toast ${toast.error ? "error" : ""}`} role="alert">
-          {toast.error ? <X size={19} /> : <CheckCircle2 size={19} />}
-          <span>{toast.message}</span>
+          <span className="toast-icon">
+            {toast.error ? <X size={16} /> : <CheckCircle2 size={16} />}
+          </span>
+          <span className="toast-msg">{toast.message}</span>
           <button
             className="icon-button"
             onClick={() => setToast(null)}
             aria-label="Dismiss"
           >
-            <X size={15} />
+            <X size={14} />
           </button>
         </div>
       )}

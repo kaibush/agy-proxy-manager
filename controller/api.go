@@ -161,7 +161,19 @@ func (a *API) Stop(c *gin.Context) {
 func (a *API) Jobs(c *gin.Context) {
 	var jobs []model.Job
 	a.Engine.Store.DB.Order("created_at DESC").Limit(100).Find(&jobs)
+	for i := range jobs {
+		jobs[i].Hydrate()
+	}
 	c.JSON(200, jobs)
+}
+func (a *API) Job(c *gin.Context) {
+	var job model.Job
+	if a.Engine.Store.DB.First(&job, "id = ?", c.Param("id")).Error != nil {
+		c.JSON(404, gin.H{"error": "job not found"})
+		return
+	}
+	job.Hydrate()
+	c.JSON(200, gin.H{"job": job, "items": job.Items()})
 }
 func (a *API) Submit(c *gin.Context) {
 	var input service.JobInput
@@ -220,4 +232,56 @@ func (a *API) Events(c *gin.Context) {
 			c.Writer.Flush()
 		}
 	}
+}
+
+func (a *API) Slots(c *gin.Context) {
+	rows, err := a.Engine.Store.Slots()
+	if err != nil {
+		failure(c, err)
+		return
+	}
+	c.JSON(200, rows)
+}
+func (a *API) SaveSlots(c *gin.Context) {
+	var rows []model.Slot
+	if c.ShouldBindJSON(&rows) != nil || rows == nil {
+		failure(c, fmt.Errorf("expected slot array"))
+		return
+	}
+	if err := a.Engine.SetSlots(rows); err != nil {
+		failure(c, err)
+		return
+	}
+	c.JSON(200, gin.H{"ok": true})
+}
+func (a *API) AssignSlots(c *gin.Context) {
+	if err := a.Engine.AssignSlots(); err != nil {
+		failure(c, err)
+		return
+	}
+	c.JSON(200, gin.H{"ok": true})
+}
+
+func (a *API) ProfileStatuses(c *gin.Context) {
+	rows, err := a.Engine.ProfileStatuses(c.Request.Context())
+	if err != nil {
+		failure(c, err)
+		return
+	}
+	c.JSON(200, rows)
+}
+
+func (a *API) SelectSlot(c *gin.Context) {
+	var input struct {
+		Node string `json:"node"`
+	}
+	if c.ShouldBindJSON(&input) != nil {
+		failure(c, fmt.Errorf("invalid node selection"))
+		return
+	}
+	if err := a.Engine.SelectSlot(c.Param("name"), input.Node); err != nil {
+		failure(c, err)
+		return
+	}
+	c.JSON(200, gin.H{"ok": true})
 }

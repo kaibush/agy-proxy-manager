@@ -21,7 +21,7 @@ func TestMain(m *testing.M) {
 	if os.Getenv("AGY_HELPER_PROCESS") == "1" && len(os.Args) > 1 {
 		if os.Args[1] == "--model" {
 			time.Sleep(150 * time.Millisecond)
-			fmt.Println("Hello via", os.Getenv("HTTPS_PROXY"))
+			fmt.Println("Hello via", os.Getenv("HTTPS_PROXY"), "HOME", os.Getenv("HOME"))
 			os.Exit(0)
 		}
 		if os.Args[1] == "-t" || os.Args[1] == "-d" {
@@ -142,8 +142,15 @@ func TestConcurrentWorkersUseDifferentPortsAndPreserveSelection(t *testing.T) {
 	}
 	var done model.Job
 	e.Store.DB.First(&done, "id = ?", job.ID)
+	done.Hydrate()
 	if done.Status != "succeeded" {
 		t.Fatalf("job failed: %+v", done)
+	}
+	if len(done.Sources) != 1 || done.Sources[0] != "example" {
+		t.Fatalf("job sources not recorded: %+v", done.Sources)
+	}
+	if items := done.Items(); len(items) != 2 || !items[0].OK || len(items[0].Attempts) != 2 {
+		t.Fatalf("job details not recorded: %+v", items)
 	}
 	nodes, _ := e.Store.Nodes()
 	ports := map[string]bool{}

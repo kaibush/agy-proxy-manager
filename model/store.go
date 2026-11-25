@@ -39,7 +39,7 @@ func Open(dir string) (*Store, error) {
 			return nil, err
 		}
 	}
-	if err = db.AutoMigrate(&Administrator{}, &Setting{}, &Source{}, &Node{}, &Job{}); err != nil {
+	if err = db.AutoMigrate(&Administrator{}, &Setting{}, &Source{}, &Node{}, &Job{}, &Verification{}); err != nil {
 		return nil, err
 	}
 	_ = os.Chmod(filepath.Join(abs, "manager.sqlite3"), 0600)
@@ -104,7 +104,16 @@ func (s *Store) Nodes() ([]Node, error) {
 	var rows []Node
 	err := s.DB.Order("subscription, name").Find(&rows).Error
 	selected := s.Selected()
+	var checks []Verification
+	if checkErr := s.DB.Find(&checks).Error; checkErr != nil {
+		return nil, checkErr
+	}
+	byNode := map[string][]Verification{}
+	for _, check := range checks {
+		byNode[check.NodeID] = append(byNode[check.NodeID], check)
+	}
 	for i := range rows {
+		rows[i].Verifications = byNode[rows[i].ID]
 		rows[i].Selected = rows[i].Key == selected
 	}
 	return rows, err

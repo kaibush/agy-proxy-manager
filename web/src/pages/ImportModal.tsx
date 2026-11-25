@@ -11,12 +11,14 @@ export function ImportModal({ onClose }: { onClose: () => void }) {
   const [content, setContent] = useState("");
   const [url, setURL] = useState("");
   const [pattern, setPattern] = useState("");
+
   async function loadFile(file?: File) {
     if (!file) return;
     if (file.size > 8 * 1024 * 1024) return;
     setContent(await file.text());
     if (!name) setName(file.name.replace(/\.ya?ml$/i, ""));
   }
+
   return (
     <Modal
       title={t("导入订阅或节点", "Import a subscription or nodes")}
@@ -45,7 +47,7 @@ export function ImportModal({ onClose }: { onClose: () => void }) {
             onClose();
         }}
       >
-        <div className="segmented">
+        <div className="segmented-control">
           {(["url", "yaml", "uri"] as const).map((item) => (
             <button
               type="button"
@@ -61,8 +63,9 @@ export function ImportModal({ onClose }: { onClose: () => void }) {
             </button>
           ))}
         </div>
-        <label>
-          {t("来源名称", "Source name")}
+
+        <label className="field">
+          <span>{t("来源名称", "Source name")}</span>
           <input
             value={name}
             onChange={(e) => setName(e.target.value)}
@@ -70,10 +73,12 @@ export function ImportModal({ onClose }: { onClose: () => void }) {
             placeholder={t("例如：我的订阅", "e.g. My subscription")}
           />
         </label>
+
         {mode === "url" ? (
-          <label>
-            {t("订阅链接", "Subscription URL")}
+          <label className="field">
+            <span>{t("订阅链接", "Subscription URL")}</span>
             <input
+              className="mono"
               type="url"
               value={url}
               onChange={(e) => setURL(e.target.value)}
@@ -83,10 +88,12 @@ export function ImportModal({ onClose }: { onClose: () => void }) {
             />
           </label>
         ) : (
-          <label>
-            {mode === "yaml"
-              ? t("Clash / Mihomo 配置", "Clash / Mihomo configuration")
-              : t("节点链接", "Node URI")}
+          <label className="field">
+            <span>
+              {mode === "yaml"
+                ? t("Clash / Mihomo 配置", "Clash / Mihomo configuration")
+                : t("节点链接", "Node URI")}
+            </span>
             <textarea
               className="mono"
               rows={7}
@@ -98,9 +105,12 @@ export function ImportModal({ onClose }: { onClose: () => void }) {
               }
             />
             {mode === "yaml" && (
-              <span className="file-upload">
-                <Upload size={15} />
-                {t("或选择配置文件", "Or choose a configuration file")}
+              <span className="file-drop">
+                <Upload size={14} />
+                {t(
+                  "或选择本地配置文件 (.yaml / .yml)",
+                  "Or choose a local config file (.yaml / .yml)",
+                )}
                 <input
                   type="file"
                   accept=".yaml,.yml,.txt"
@@ -110,11 +120,15 @@ export function ImportModal({ onClose }: { onClose: () => void }) {
             )}
           </label>
         )}
-        <details className="advanced">
+
+        <details className="advanced-drawer">
           <summary>{t("高级选项", "Advanced options")}</summary>
-          <label>
-            {t("排除节点名称（正则表达式）", "Exclude node names (regex)")}
+          <label className="field">
+            <span>
+              {t("排除节点名称（正则表达式）", "Exclude node names (regex)")}
+            </span>
             <input
+              className="mono"
               value={pattern}
               onChange={(e) => setPattern(e.target.value)}
               placeholder={t(
@@ -124,19 +138,23 @@ export function ImportModal({ onClose }: { onClose: () => void }) {
             />
           </label>
         </details>
-        <div className="form-note">
-          <ShieldCheck size={17} />
-          {t(
-            "同名来源会被更新；无效配置不会替换现有节点。",
-            "A same-name source is updated. Invalid configuration preserves existing nodes.",
-          )}
+
+        <div className="callout-box">
+          <ShieldCheck size={15} />
+          <span>
+            {t(
+              "同名来源会被更新；无效配置不会替换现有节点。",
+              "A same-name source is updated. Invalid configuration preserves existing nodes.",
+            )}
+          </span>
         </div>
+
         <div className="modal-actions">
           <button type="button" className="button" onClick={onClose}>
             {t("取消", "Cancel")}
           </button>
           <button className="button primary" disabled={busy}>
-            {busy ? <Loader2 size={16} className="spin" /> : <Plus size={16} />}{" "}
+            {busy ? <Loader2 size={15} className="spin" /> : <Plus size={15} />}
             {t("导入并保存", "Import and save")}
           </button>
         </div>

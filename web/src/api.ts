@@ -8,7 +8,15 @@ export interface ProxyStatus {
   port: number;
   active_jobs: number;
 }
+export interface Verification {
+  profile: string;
+  model: string;
+  status: string;
+  checked_at: string;
+}
 export interface ProxyNode {
+  verified_profile?: string;
+  verifications?: Verification[] | null;
   id: string;
   key: string;
   name: string;
@@ -30,15 +38,34 @@ export interface Source {
   exclude_pattern: string;
 }
 export interface Job {
+  profile?: string;
   id: string;
   type: "test" | "probe" | "best";
   status: string;
   total: number;
   completed: number;
   passed: number;
+  model?: string;
+  concurrency?: number;
+  sources?: string[];
   error: string;
   created_at: string;
   finished_at: string | null;
+}
+export interface JobItem {
+  node_id: string;
+  name: string;
+  subscription: string;
+  state: string;
+  ok: boolean;
+  delay_ms?: number | null;
+  error?: string;
+  attempts?: Attempt[];
+  updated_at?: string;
+}
+export interface JobDetail {
+  job: Job;
+  items: JobItem[];
 }
 export interface Settings {
   core: string;
@@ -103,4 +130,19 @@ export function filterNodes(
         .toLowerCase()
         .includes(search.toLowerCase()),
   );
+}
+
+export interface ProfileStatus {
+  name: string;
+  port: number;
+  node: string;
+  home: string;
+  current_node: string;
+  controller_available: boolean;
+  listening: boolean;
+  credential: string;
+  process_observable: boolean;
+  sessions: number;
+  daemons: number;
+  proxy_mismatches: number;
 }

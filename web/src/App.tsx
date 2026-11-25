@@ -15,13 +15,19 @@ export default function App() {
     localStorage.getItem("agy-theme") === "dark",
   );
   const t: Translator = (zh, en) => (lang === "zh" ? zh : en);
+
   useEffect(() => {
-    document.documentElement.dataset.theme = dark ? "dark" : "light";
-    localStorage.setItem("agy-theme", dark ? "dark" : "light");
+    const theme = dark ? "dark" : "light";
+    document.documentElement.dataset.theme = theme;
+    localStorage.setItem("agy-theme", theme);
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute("content", dark ? "#0a0b0e" : "#f6f6f7");
   }, [dark]);
+
   useEffect(() => {
     localStorage.setItem("agy-lang", lang);
   }, [lang]);
+
   useEffect(() => {
     api("/status")
       .then(() => setAuth(true))
@@ -30,19 +36,24 @@ export default function App() {
     window.addEventListener("unauthorized", listener);
     return () => window.removeEventListener("unauthorized", listener);
   }, []);
+
   if (auth === null)
     return (
-      <div className="initial-loading">
-        <Logo />
-        <Loader2 className="spin" />
+      <div className="boot-screen">
+        <div className="boot-pill">
+          <Logo />
+          <Loader2 className="spin" size={16} />
+          <span>{t("正在连接服务…", "Connecting…")}</span>
+        </div>
       </div>
     );
+
   if (!auth)
     return (
       <>
         <div className="login-tools">
           <button
-            className="button subtle"
+            className="pill-toggle"
             onClick={() => setLang(lang === "zh" ? "en" : "zh")}
           >
             {lang === "zh" ? "EN" : "中文"}
@@ -52,12 +63,13 @@ export default function App() {
             onClick={() => setDark(!dark)}
             aria-label="Change theme"
           >
-            {dark ? <Sun size={20} /> : <Moon size={20} />}
+            {dark ? <Sun size={16} /> : <Moon size={16} />}
           </button>
         </div>
         <Login t={t} onLogin={() => setAuth(true)} />
       </>
     );
+
   return (
     <Shell
       t={t}

@@ -1,4 +1,4 @@
-import { Stats } from "../components/Stats";
+import { NavLink } from "react-router-dom";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -6,7 +6,7 @@ import {
   ArrowDownUp,
   ArrowRight,
   Check,
-  Globe2,
+  FileText,
   Layers3,
   Play,
   Plus,
@@ -24,9 +24,11 @@ import {
   safeDelay,
   type Attempt,
   type ProxyNode,
+  type ProfileStatus,
 } from "../api";
 import { useApp, timeLabel, statusLabel } from "../context";
-import { Badge, Empty, Modal, PageTitle } from "../components/ui";
+import { Badge, Empty, Modal, PageTitle, SignalMeter } from "../components/ui";
+import { Stats } from "../components/Stats";
 
 export function Nodes() {
   const {
@@ -41,6 +43,40 @@ export function Nodes() {
     lang,
     status,
   } = useApp();
+  const profiles = useQuery({
+    queryKey: ["profile-status"],
+    queryFn: () => api<ProfileStatus[]>("/slots/status"),
+    refetchInterval: 5000,
+  });
+  const [exitFilter, setExitFilter] = useState("");
+  const [switchTarget, setSwitchTarget] = useState("");
+  const targetProfile = profiles.data?.find((p) => p.name === switchTarget);
+  const targetName = switchTarget || t("默认出口", "Default endpoint");
+  const targetSelected = (node: ProxyNode) =>
+    !switchTarget
+      ? node.selected
+      : !!targetProfile?.controller_available &&
+        targetProfile.current_node === node.key &&
+        targetProfile.node === node.key;
+  const switchNode = (node: ProxyNode) =>
+    act(
+      () =>
+        switchTarget
+          ? post(`/slots/${encodeURIComponent(switchTarget)}/select`, {
+              node: node.key,
+            })
+          : post(`/nodes/${node.id}/select`),
+      t(
+        `${targetName} 已切换到 ${node.name}`,
+        `${targetName} switched to ${node.name}`,
+      ),
+    );
+  const accountBindings = (node: ProxyNode) =>
+    (profiles.isError ? [] : profiles.data || []).filter((p) =>
+      p.controller_available
+        ? p.current_node === node.key
+        : p.node === node.key,
+    );
   const [search, setSearch] = useState("");
   const [source, setSource] = useState("");
   const [verified, setVerified] = useState(false);
@@ -48,12 +84,55 @@ export function Nodes() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [details, setDetails] = useState<ProxyNode | null>(null);
   const [testOpen, setTestOpen] = useState(false);
+  const [testProfiles, setTestProfiles] = useState<string[] | null>(null);
+  const chosenProfiles =
+    testProfiles ??
+    (profiles.data?.find((p) => p.credential === "present")
+      ? [profiles.data.find((p) => p.credential === "present")!.name]
+      : []);
+  async function submitVerification() {
+    const accounts = profiles.data?.length ? chosenProfiles : [""];
+    if (!accounts.length) return false;
+    const completed: string[] = [];
+    return act(
+      async () => {
+        for (const profile of accounts) {
+          try {
+            await post("/jobs", {
+              type: "test",
+              ids: selected.size ? [...selected] : [],
+              source_id: selected.size ? 0 : testSourceId,
+              model,
+              concurrency,
+              profile,
+            });
+            completed.push(profile);
+          } catch (error) {
+            setTestProfiles(accounts.filter((p) => !completed.includes(p)));
+            throw new Error(
+              t(
+                `已提交：${completed.join("、") || "无"}；${profile} 提交失败：`,
+                `Submitted: ${completed.join(", ") || "none"}; ${profile} failed: `,
+              ) + (error as Error).message,
+            );
+          }
+        }
+      },
+      t(
+        `已提交 ${accounts.length} 个账号验证任务`,
+        `Submitted ${accounts.length} account verification jobs`,
+      ),
+    );
+  }
+  const [testSourceId, setTestSourceId] = useState<number>(0);
   const [model, setModel] = useState(settings?.model || "");
   const [concurrency, setConcurrency] = useState(settings?.jobs || 4);
+
   useEffect(() => {
     setModel(settings?.model || "");
     setConcurrency(settings?.jobs || 4);
   }, [settings]);
+
   useEffect(() => {
     setSelected((previous) => {
       const next = new Set(
@@ -62,16 +141,36 @@ export function Nodes() {
       return next.size === previous.size ? previous : next;
     });
   }, [nodes]);
+
   const deletionDisabled = busy || (status?.active_jobs || 0) > 0;
+
   const rows = useMemo(
     () =>
-      filterNodes(nodes, search, source, verified).sort((a, b) =>
-        ascending
-          ? safeDelay(a.delay_ms) - safeDelay(b.delay_ms)
-          : safeDelay(b.delay_ms) - safeDelay(a.delay_ms),
-      ),
-    [nodes, search, source, verified, ascending],
+      filterNodes(nodes, search, source, verified)
+        .filter(
+          (n) =>
+            !exitFilter ||
+            (exitFilter === "default"
+              ? n.selected
+              : accountBindings(n).some((p) => p.name === exitFilter)),
+        )
+        .sort((a, b) =>
+          ascending
+            ? safeDelay(a.delay_ms) - safeDelay(b.delay_ms)
+            : safeDelay(b.delay_ms) - safeDelay(a.delay_ms),
+        ),
+    [
+      nodes,
+      search,
+      source,
+      verified,
+      ascending,
+      exitFilter,
+      profiles.data,
+      profiles.isError,
+    ],
   );
+
   function toggle(id: string) {
     setSelected((previous) => {
       const next = new Set(previous);
@@ -80,6 +179,7 @@ export function Nodes() {
       return next;
     });
   }
+
   async function removeNodes(targets: ProxyNode[]) {
     if (!targets.length) return;
     let message =
@@ -109,10 +209,20 @@ export function Nodes() {
       message +=
         "\n" +
         t(
-          "当前节点将被删除，代理将切换到剩余节点。",
+          "默认出口节点将被删除，默认代理将切换到剩余节点。",
           "The current exit will be deleted and replaced with a remaining node.",
         );
     }
+    const affected = (profiles.data || []).filter((p) =>
+      targets.some((n) => p.node === n.key || p.current_node === n.key),
+    );
+    if (affected.length)
+      message +=
+        "\n" +
+        t(
+          `受影响账号：${affected.map((p) => p.name).join("、")}。删除绑定节点后，这些出口可能拒绝连接，需要重新分配。`,
+          `Affected accounts: ${affected.map((p) => p.name).join(", ")}. These endpoints may reject connections until reassigned.`,
+        );
     if (!window.confirm(message)) return;
     const ids = new Set(targets.map((n) => n.id));
     if (
@@ -137,13 +247,14 @@ export function Nodes() {
       );
     }
   }
+
   return (
     <>
       <PageTitle
         title={t("代理节点", "Proxy nodes")}
         description={t(
-          "找到低延迟、真正可用的出口。所有节点都可以独立验证。",
-          "Find a low-latency exit that really works. Verify every node independently.",
+          "筛选低延迟且通过真实 AGY 请求验证的出口节点。",
+          "Filter low-latency exits that passed real AGY verification.",
         )}
       >
         <button
@@ -151,7 +262,7 @@ export function Nodes() {
           disabled={busy || !nodes.length}
           onClick={() => submit("probe")}
         >
-          <RefreshCw size={16} />
+          <RefreshCw size={15} />
           {t("全部测速", "Measure all")}
         </button>
         <button
@@ -159,15 +270,65 @@ export function Nodes() {
           disabled={busy || !nodes.length}
           onClick={() => setTestOpen(true)}
         >
-          <Play size={16} />
+          <Play size={15} />
           {t("验证节点", "Verify nodes")}
         </button>
       </PageTitle>
+
       <Stats />
-      <section className="panel nodes-panel">
-        <div className="table-toolbar">
-          <div className="search-input">
-            <Search size={17} />
+      <div className="callout-box" style={{ marginBottom: 16 }}>
+        <span>
+          {t(
+            "先选择切换目标，再点击节点行中的按钮；只切换指定出口，其他账号不受影响。同一节点可绑定多个账号。",
+            "Choose a switch target, then use a node row button. Only that endpoint changes; other accounts are unaffected. Multiple accounts may share a node.",
+          )}
+        </span>
+        <NavLink to="/profiles">
+          {t("修改账号出口", "Manage account endpoints")} →
+        </NavLink>
+      </div>
+      {profiles.isError && (
+        <p role="alert">
+          {t(
+            "账号出口状态读取失败，当前无法判断账号绑定。",
+            "Account endpoint status unavailable; bindings cannot be determined.",
+          )}
+        </p>
+      )}
+
+      <section className="surface-card table-card">
+        <div
+          className="toolbar"
+          style={{ justifyContent: "flex-start", flexWrap: "wrap" }}
+        >
+          <label className="field" style={{ minWidth: 240 }}>
+            <span>{t("切换目标", "Switch target")}</span>
+            <select
+              aria-label={t("切换目标", "Switch target")}
+              value={switchTarget}
+              disabled={busy}
+              onChange={(e) => setSwitchTarget(e.target.value)}
+            >
+              <option value="">
+                {t("默认出口", "Default endpoint")} · {status?.port || 7900}
+              </option>
+              {(profiles.data || []).map((p) => (
+                <option key={p.name} value={p.name}>
+                  {p.name} · {p.port}
+                </option>
+              ))}
+            </select>
+          </label>
+          <span>
+            {t(
+              `下方按钮仅切换：${targetName}`,
+              `Row buttons switch only: ${targetName}`,
+            )}
+          </span>
+        </div>
+        <div className="toolbar">
+          <div className="search-field">
+            <Search size={15} />
             <input
               aria-label={t("搜索节点", "Search nodes")}
               value={search}
@@ -187,8 +348,26 @@ export function Nodes() {
               </button>
             )}
           </div>
-          <div className="table-filters">
+
+          <div className="filter-cluster">
             <select
+              className="select-control"
+              aria-label={t("筛选使用出口", "Filter endpoint")}
+              value={exitFilter}
+              onChange={(e) => setExitFilter(e.target.value)}
+            >
+              <option value="">{t("全部出口", "All endpoints")}</option>
+              <option value="default">
+                {t("默认出口", "Default endpoint")} · {status?.port || 7900}
+              </option>
+              {(profiles.data || []).map((p) => (
+                <option key={p.name} value={p.name}>
+                  {p.name} · {p.port}
+                </option>
+              ))}
+            </select>
+            <select
+              className="select-control"
               aria-label={t("筛选订阅", "Filter subscription")}
               value={source}
               onChange={(e) => setSource(e.target.value)}
@@ -202,65 +381,69 @@ export function Nodes() {
               className={`button small ${verified ? "selected" : ""}`}
               onClick={() => setVerified(!verified)}
             >
-              <ShieldCheck size={15} />
+              <ShieldCheck size={14} />
               {t("仅可用", "Verified only")}
             </button>
           </div>
         </div>
+
         {selected.size > 0 && (
-          <div className="bulk-bar">
-            <span>
+          <div className="bulk-dock">
+            <span className="bulk-count">
               {t(
                 `已选择 ${selected.size} 个节点`,
                 `${selected.size} nodes selected`,
               )}
             </span>
-            <button
-              className="text-link"
-              disabled={busy}
-              onClick={() => submit("probe", [...selected])}
-            >
-              {t("测速", "Measure")}
-            </button>
-            <button
-              className="text-link"
-              disabled={busy}
-              onClick={() => submit("test", [...selected])}
-            >
-              {t("验证", "Verify")}
-            </button>
-            <button
-              className="button small danger"
-              disabled={deletionDisabled}
-              title={
-                deletionDisabled && !busy
-                  ? t(
-                      "请等待测试任务结束后删除",
-                      "Wait for active tasks to finish before deleting",
-                    )
-                  : undefined
-              }
-              onClick={() =>
-                removeNodes(nodes.filter((n) => selected.has(n.id)))
-              }
-            >
-              <Trash2 size={14} />
-              {t("删除所选", "Delete selected")}
-            </button>
-            <button
-              className="icon-button"
-              aria-label="Clear selection"
-              onClick={() => setSelected(new Set())}
-            >
-              <X size={16} />
-            </button>
+            <div className="bulk-actions">
+              <button
+                className="bulk-link"
+                disabled={busy}
+                onClick={() => submit("probe", [...selected])}
+              >
+                {t("测速", "Measure")}
+              </button>
+              <button
+                className="bulk-link"
+                disabled={busy}
+                onClick={() => submit("test", [...selected])}
+              >
+                {t("验证", "Verify")}
+              </button>
+              <button
+                className="button small danger-solid"
+                disabled={deletionDisabled}
+                title={
+                  deletionDisabled && !busy
+                    ? t(
+                        "请等待测试任务结束后删除",
+                        "Wait for active tasks to finish before deleting",
+                      )
+                    : undefined
+                }
+                onClick={() =>
+                  removeNodes(nodes.filter((n) => selected.has(n.id)))
+                }
+              >
+                <Trash2 size={13} />
+                {t("删除所选", "Delete selected")}
+              </button>
+              <button
+                className="icon-button bulk-close"
+                aria-label="Clear selection"
+                onClick={() => setSelected(new Set())}
+              >
+                <X size={15} />
+              </button>
+            </div>
           </div>
         )}
+
         <div className="table-scroll">
-          <table>
+          <table className="data-table">
             <thead>
               <tr>
-                <th className="checkbox-cell">
+                <th className="col-check">
                   <input
                     type="checkbox"
                     aria-label={t("选择所有可见节点", "Select visible nodes")}
@@ -277,27 +460,32 @@ export function Nodes() {
                   />
                 </th>
                 <th>{t("节点", "Node")}</th>
+                <th>{t("使用出口", "Endpoints")}</th>
                 <th>{t("订阅来源", "Subscription")}</th>
                 <th>
                   <button
-                    className="sort-button"
+                    className="sort-trigger"
                     onClick={() => setAscending(!ascending)}
                   >
                     {t("连接延迟", "Latency")}
-                    <ArrowDownUp size={14} />
+                    <ArrowDownUp size={13} />
                   </button>
                 </th>
                 <th>{t("AGY 验证", "AGY verification")}</th>
-                <th>{t("操作", "Actions")}</th>
+                <th className="col-actions">{t("操作", "Actions")}</th>
               </tr>
             </thead>
             <tbody>
               {rows.map((node) => (
                 <tr
                   key={node.id}
-                  className={node.selected ? "current-row" : ""}
+                  className={
+                    node.selected || accountBindings(node).length
+                      ? "is-current"
+                      : ""
+                  }
                 >
-                  <td className="checkbox-cell">
+                  <td className="col-check">
                     <input
                       aria-label={`${t("选择", "Select")} ${node.name}`}
                       type="checkbox"
@@ -306,77 +494,139 @@ export function Nodes() {
                     />
                   </td>
                   <td>
-                    <div className="node-cell">
-                      <span className="node-emblem">
-                        <Globe2 size={18} />
-                      </span>
-                      <div>
-                        <button
-                          className="node-name"
-                          onClick={() => setDetails(node)}
-                        >
-                          {node.name}
-                        </button>
-                        <small>
-                          {node.selected && (
-                            <span className="current-label">
-                              <span className="online-dot" />
-                              {t("当前使用", "Current exit")}
-                            </span>
-                          )}
-                          <code>{node.id}</code>
-                        </small>
+                    <div className="node-primary">
+                      <button
+                        className="node-trigger"
+                        onClick={() => setDetails(node)}
+                      >
+                        {node.name}
+                      </button>
+                      <div className="node-subline">
+                        <code className="mono">{node.id}</code>
                       </div>
                     </div>
                   </td>
                   <td>
-                    <span className="source-label">
-                      <Layers3 size={13} />
+                    <div className="node-endpoints">
+                      {node.selected && (
+                        <span className="active-tag">
+                          {t("默认出口", "Default endpoint")} ·{" "}
+                          {status?.port || 7900}
+                          {!status?.running
+                            ? t("（已停止）", " (stopped)")
+                            : ""}
+                        </span>
+                      )}
+                      {accountBindings(node).map((p) => (
+                        <NavLink
+                          key={p.name}
+                          to="/profiles"
+                          className="active-tag"
+                          title={t(
+                            "查看账号状态与修改出口",
+                            "View account status and edit endpoint",
+                          )}
+                        >
+                          {p.name} · {p.port}
+                          {!p.controller_available
+                            ? t(
+                                "（已配置，状态未知）",
+                                " (configured, status unknown)",
+                              )
+                            : !p.listening
+                              ? t("（未监听）", " (not listening)")
+                              : ""}
+                        </NavLink>
+                      ))}
+                      {!node.selected && !accountBindings(node).length && (
+                        <span>
+                          {profiles.isPending || profiles.isError
+                            ? t("状态未知", "Unknown")
+                            : t("未绑定", "Unassigned")}
+                        </span>
+                      )}
+                    </div>
+                  </td>
+                  <td>
+                    <span className="source-pill">
+                      <Layers3 size={12} />
                       {node.subscription}
                     </span>
                   </td>
                   <td>
-                    <span
-                      className={`delay ${node.delay_ms && node.delay_ms < 500 ? "good" : node.delay_ms && node.delay_ms > 2000 ? "slow" : ""}`}
-                    >
-                      {node.delay_ms || "—"}
-                      <small>{node.delay_ms ? "ms" : ""}</small>
-                    </span>
+                    <div className="latency-cell">
+                      <SignalMeter delay={node.delay_ms} />
+                      <span
+                        className={`delay-readout mono ${node.delay_ms && node.delay_ms < 500 ? "good" : node.delay_ms && node.delay_ms > 2000 ? "slow" : ""}`}
+                      >
+                        {node.delay_ms ?? "—"}
+                        {node.delay_ms ? <small>ms</small> : null}
+                      </span>
+                    </div>
                   </td>
                   <td>
-                    <Badge status={node.status} />
-                    <small className="check-date">
-                      {timeLabel(node.checked_at, lang)}
-                    </small>
+                    <div className="verify-cell">
+                      <Badge status={node.status} />
+                      <small>
+                        {t("最近验证账号", "Last account")}:{" "}
+                        {node.verified_profile ||
+                          t("默认 / 历史记录", "Default / legacy")}
+                      </small>
+                      <small>{timeLabel(node.checked_at, lang)}</small>
+                      {node.verifications?.map((v) => (
+                        <small
+                          key={v.profile}
+                          title={`${v.model} · ${timeLabel(v.checked_at, lang)}`}
+                        >
+                          {v.profile || t("默认账号", "Default account")}:{" "}
+                          {statusLabel(v.status, t)}
+                        </small>
+                      ))}
+                    </div>
                   </td>
-                  <td>
+                  <td className="col-actions">
                     <div className="row-actions">
                       <button
                         className="icon-button"
-                        title={t("验证此节点", "Verify this node")}
-                        disabled={busy}
-                        onClick={() => submit("test", [node.id])}
+                        title={t("查看验证详情", "View verification details")}
+                        aria-label={t(
+                          `查看详情 ${node.name}`,
+                          `View details ${node.name}`,
+                        )}
+                        onClick={() => setDetails(node)}
                       >
-                        <Activity size={16} />
+                        <FileText size={15} />
                       </button>
                       <button
-                        className={`button small ${node.selected ? "selected" : ""}`}
-                        disabled={busy || node.selected}
-                        onClick={() =>
-                          act(
-                            () => post(`/nodes/${node.id}/select`),
-                            t("节点已切换并保存", "Node switched and saved"),
-                          )
-                        }
+                        className="icon-button"
+                        title={t("验证此节点", "Verify this node")}
+                        aria-label={t("验证此节点", "Verify this node")}
+                        disabled={busy}
+                        onClick={() => {
+                          setSelected(new Set([node.id]));
+                          setTestOpen(true);
+                        }}
                       >
-                        {node.selected ? (
-                          <Check size={14} />
+                        <Activity size={15} />
+                      </button>
+                      <button
+                        className={`button small ${targetSelected(node) ? "selected" : ""}`}
+                        disabled={
+                          busy ||
+                          targetSelected(node) ||
+                          (!!switchTarget &&
+                            (!targetProfile || profiles.isError))
+                        }
+                        onClick={() => switchNode(node)}
+                      >
+                        {targetSelected(node) ? (
+                          <Check size={13} />
                         ) : (
-                          <ArrowRight size={14} />
-                        )}{" "}
-                        {node.selected
-                          ? t("已连接", "Connected")
-                          : t("连接", "Connect")}
+                          <ArrowRight size={13} />
+                        )}
+                        {targetSelected(node)
+                          ? t(`${targetName} 已选`, `${targetName} selected`)
+                          : t(`用于 ${targetName}`, `Use for ${targetName}`)}
                       </button>
                       <button
                         className="button small danger"
@@ -395,7 +645,7 @@ export function Nodes() {
                         disabled={deletionDisabled}
                         onClick={() => removeNodes([node])}
                       >
-                        <Trash2 size={14} />
+                        <Trash2 size={13} />
                         {t("删除", "Delete")}
                       </button>
                     </div>
@@ -405,6 +655,7 @@ export function Nodes() {
             </tbody>
           </table>
         </div>
+
         {rows.length === 0 && (
           <Empty
             title={
@@ -425,20 +676,21 @@ export function Nodes() {
             }
           >
             <button className="button" onClick={openImport}>
-              <Plus size={16} />
+              <Plus size={15} />
               {t("导入订阅", "Import subscription")}
             </button>
           </Empty>
         )}
-        <div className="table-footer">
+
+        <div className="table-foot">
           <span>
             {t(
               `显示 ${rows.length} / ${nodes.length} 个节点`,
               `${rows.length} of ${nodes.length} nodes`,
             )}
           </span>
-          <span>
-            <ShieldCheck size={14} />
+          <span className="table-foot-note">
+            <ShieldCheck size={13} />
             {t(
               "实测验证 · 并发隔离 · 当前连接不受影响",
               "Real checks · Isolated workers · Active exit unchanged",
@@ -446,6 +698,7 @@ export function Nodes() {
           </span>
         </div>
       </section>
+
       {details && (
         <NodeDetails
           node={details}
@@ -453,7 +706,8 @@ export function Nodes() {
           onDelete={() => removeNodes([details])}
           deletionDisabled={deletionDisabled}
         />
-      )}{" "}
+      )}
+
       {testOpen && (
         <Modal
           title={t("验证 AGY 节点", "Verify AGY nodes")}
@@ -467,19 +721,81 @@ export function Nodes() {
             className="modal-form"
             onSubmit={async (e) => {
               e.preventDefault();
-              if (
-                await submit(
-                  "test",
-                  selected.size ? [...selected] : [],
-                  model,
-                  concurrency,
-                )
-              )
-                setTestOpen(false);
+              if (await submitVerification()) setTestOpen(false);
             }}
           >
-            <label>
-              {t("模型 ID", "Model ID")}
+            <fieldset className="field">
+              <legend>
+                {t("验证账号（可多选）", "Verification accounts (multiple)")}
+              </legend>
+              {(profiles.data || []).map((p) => (
+                <label
+                  key={p.name}
+                  style={{
+                    display: "flex",
+                    gap: 8,
+                    alignItems: "center",
+                    marginTop: 8,
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={chosenProfiles.includes(p.name)}
+                    disabled={p.credential !== "present" || busy}
+                    onChange={(e) =>
+                      setTestProfiles(
+                        e.target.checked
+                          ? [...chosenProfiles, p.name]
+                          : chosenProfiles.filter((name) => name !== p.name),
+                      )
+                    }
+                  />
+                  {p.name}
+                  {p.credential !== "present"
+                    ? t("（请先登录）", " (sign in first)")
+                    : ""}
+                </label>
+              ))}
+              {profiles.data?.length === 0 && (
+                <small>
+                  {t("使用管理器默认账号", "Uses manager default account")}
+                </small>
+              )}
+              {profiles.isError && (
+                <small role="alert">
+                  {t("无法读取账号，请重试", "Cannot load accounts; retry")}
+                </small>
+              )}
+              <small>
+                {t(
+                  "每个账号分别创建任务，使用各自凭据；结果按账号保存。模型 ID 需对所选账号可用，节点验证不会切换日常出口。",
+                  "Each account gets its own task and credentials. Results are saved per account. Choose a model available to the selected accounts; verification leaves normal exits unchanged.",
+                )}
+              </small>
+            </fieldset>
+            {selected.size === 0 && sources.length > 0 && (
+              <label className="field">
+                <span>{t("目标订阅", "Target subscription")}</span>
+                <select
+                  value={testSourceId}
+                  onChange={(e) => setTestSourceId(Number(e.target.value))}
+                >
+                  <option value={0}>
+                    {t(
+                      `全部订阅（${sources.length} 个订阅 · ${nodes.length} 个节点）`,
+                      `All subscriptions (${sources.length} sources · ${nodes.length} nodes)`,
+                    )}
+                  </option>
+                  {sources.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name} ({s.count} {t("个节点", "nodes")})
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <label className="field">
+              <span>{t("模型 ID", "Model ID")}</span>
               <input
                 value={model}
                 onChange={(e) => setModel(e.target.value)}
@@ -487,8 +803,8 @@ export function Nodes() {
                 placeholder="YOUR_MODEL_ID"
               />
             </label>
-            <label>
-              {t("并发节点数", "Concurrent nodes")}
+            <label className="field">
+              <span>{t("并发节点数", "Concurrent nodes")}</span>
               <select
                 value={concurrency}
                 onChange={(e) => setConcurrency(Number(e.target.value))}
@@ -498,17 +814,27 @@ export function Nodes() {
                 ))}
               </select>
             </label>
-            <div className="form-note">
-              <Radio size={17} />
-              {selected.size
-                ? t(
-                    `验证已选择的 ${selected.size} 个节点`,
-                    `Verify ${selected.size} selected nodes`,
-                  )
-                : t(
-                    `验证全部 ${nodes.length} 个节点`,
-                    `Verify all ${nodes.length} nodes`,
-                  )}
+            <div className="callout-box">
+              <Radio size={15} />
+              <span>
+                {selected.size
+                  ? t(
+                      `将验证已选择的 ${selected.size} 个节点（涉及 ${[...new Set(nodes.filter((n) => selected.has(n.id)).map((n) => n.subscription))].join("、")}）`,
+                      `Verify ${selected.size} selected nodes (${[...new Set(nodes.filter((n) => selected.has(n.id)).map((n) => n.subscription))].join(", ")})`,
+                    )
+                  : testSourceId
+                    ? (() => {
+                        const s = sources.find((x) => x.id === testSourceId);
+                        return t(
+                          `仅验证订阅「${s?.name || ""}」的 ${s?.count || 0} 个节点`,
+                          `Verify ${s?.count || 0} nodes from “${s?.name || ""}”`,
+                        );
+                      })()
+                    : t(
+                        `将验证全部 ${nodes.length} 个节点（${sources.map((s) => s.name).join("、")}）`,
+                        `Verify all ${nodes.length} nodes (${sources.map((s) => s.name).join(", ")})`,
+                      )}
+              </span>
             </div>
             <div className="modal-actions">
               <button
@@ -518,8 +844,16 @@ export function Nodes() {
               >
                 {t("取消", "Cancel")}
               </button>
-              <button className="button primary" disabled={busy}>
-                <Play size={16} />
+              <button
+                className="button primary"
+                disabled={
+                  busy ||
+                  profiles.isPending ||
+                  profiles.isError ||
+                  (!!profiles.data?.length && !chosenProfiles.length)
+                }
+              >
+                <Play size={14} />
                 {t("开始验证", "Start verification")}
               </button>
             </div>
@@ -547,56 +881,70 @@ function NodeDetails({
     queryFn: () =>
       api<{ node: ProxyNode; attempts: Attempt[] }>(`/nodes/${node.id}`),
   });
+
   return (
     <Modal title={node.name} description={node.subscription} onClose={onClose}>
-      <div className="node-details">
-        <div className="detail-grid">
-          <div>
-            <span>{t("验证状态", "Verification")}</span>
+      <div className="diagnostic-sheet">
+        <div className="spec-grid">
+          <div className="spec-cell">
+            <span className="spec-label">{t("验证状态", "Verification")}</span>
             <Badge status={node.status} />
           </div>
-          <div>
-            <span>{t("连接延迟", "Latency")}</span>
-            <strong>{node.delay_ms ? `${node.delay_ms} ms` : "—"}</strong>
+          <div className="spec-cell">
+            <span className="spec-label">{t("连接延迟", "Latency")}</span>
+            <strong className="mono">
+              {node.delay_ms ? `${node.delay_ms} ms` : "—"}
+            </strong>
           </div>
-          <div>
-            <span>{t("测试模型", "Test model")}</span>
-            <code>{node.model || "—"}</code>
+          <div className="spec-cell">
+            <span className="spec-label">{t("测试模型", "Test model")}</span>
+            <code className="mono">{node.model || "—"}</code>
           </div>
-          <div>
-            <span>{t("测试时间", "Checked at")}</span>
+          <div className="spec-cell">
+            <span className="spec-label">{t("测试时间", "Checked at")}</span>
             <strong>{timeLabel(node.checked_at, lang)}</strong>
           </div>
         </div>
-        {details.data?.attempts?.map((attempt, index) => (
-          <div className="attempt" key={index}>
-            <div>
-              <strong>{t(`请求 ${index + 1}`, `Request ${index + 1}`)}</strong>
+
+        <div className="trace-list">
+          {details.data?.attempts?.map((attempt, index) => (
+            <div
+              className={`trace-block ${attempt.ok ? "ok" : "fail"}`}
+              key={index}
+            >
+              <div className="trace-head">
+                <strong>
+                  {t(`请求 ${index + 1}`, `Request ${index + 1}`)}
+                </strong>
+                <span className="mono">
+                  {attempt.ok
+                    ? t("成功", "Passed")
+                    : statusLabel(attempt.status, t)}{" "}
+                  · {attempt.seconds.toFixed(1)}s
+                </span>
+              </div>
+              <pre className="mono">{attempt.response}</pre>
+            </div>
+          ))}
+          {!details.data?.attempts?.length && (
+            <div className="callout-box">
               <span>
-                {attempt.ok
-                  ? t("成功", "Passed")
-                  : statusLabel(attempt.status, t)}{" "}
-                · {attempt.seconds.toFixed(1)}s
+                {t(
+                  "还没有请求记录。先验证此节点以获得结果。",
+                  "No request records yet. Verify this node to get results.",
+                )}
               </span>
             </div>
-            <pre>{attempt.response}</pre>
-          </div>
-        ))}
-        {!details.data?.attempts?.length && (
-          <div className="form-note">
-            {t(
-              "还没有请求记录。先验证此节点以获得结果。",
-              "No request records yet. Verify this node to get results.",
-            )}
-          </div>
-        )}
+          )}
+        </div>
+
         <div className="modal-actions">
           <button
             className="button danger"
             disabled={deletionDisabled}
             onClick={onDelete}
           >
-            <Trash2 size={16} />
+            <Trash2 size={14} />
             {t("删除节点", "Delete node")}
           </button>
         </div>
