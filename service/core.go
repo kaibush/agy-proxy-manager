@@ -1,0 +1,266 @@
+package service
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"github.com/kaibush/agy-proxy-manager/common"
+	"github.com/kaibush/agy-proxy-manager/model"
+	"gopkg.in/yaml.v3"
+)
+
+type Core struct {
+	Store  *model.Store
+	Mu     sync.Mutex
+	cancel context.CancelFunc
+	done   chan struct{}
+}
+
+func (c *Core) Request(ctx context.Context, path, method string, body any, result any) error {
+	cfg, err := c.Store.Config()
+	if err != nil {
+		return err
+	}
+	var data io.Reader
+	if body != nil {
+		b, _ := json.Marshal(body)
+		data = bytes.NewReader(b)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, fmt.Sprintf("http://127.0.0.1:%d%s", cfg.ControllerPort, path), data)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+cfg.ControllerSecret)
+	req.Header.Set("Content-Type", "application/json")
+	client := &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{Proxy: nil}}
+	resp, err := client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 400 {
+		return fmt.Errorf("proxy controller returned HTTP %d", resp.StatusCode)
+	}
+	if result != nil {
+		return json.NewDecoder(resp.Body).Decode(result)
+	}
+	return nil
+}
+func (c *Core) Ready() bool {
+	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+	defer cancel()
+	var result map[string]any
+	return c.Request(ctx, "/version", "GET", nil, &result) == nil
+}
+func (c *Core) Config(nodes []model.Node, cfg common.Config, selected string, port int, controller bool) ([]byte, error) {
+	keys := []string{}
+	proxies := []map[string]any{}
+	for _, node := range nodes {
+		var raw map[string]any
+		if err := json.Unmarshal([]byte(node.Raw), &raw); err != nil {
+			return nil, err
+		}
+		raw["name"] = node.Key
+		if dialer, ok := raw["dialer-proxy"].(string); ok && dialer != "" {
+			raw["dialer-proxy"] = node.Subscription + " / " + dialer
+		}
+		proxies = append(proxies, raw)
+		if node.Key == selected {
+			keys = append([]string{node.Key}, keys...)
+		} else {
+			keys = append(keys, node.Key)
+		}
+	}
+	if len(keys) == 0 {
+		return nil, fmt.Errorf("no nodes imported")
+	}
+	config := map[string]any{"mixed-port": port, "bind-address": cfg.ProxyBind, "allow-lan": cfg.ProxyBind != "127.0.0.1", "mode": "rule", "log-level": "info", "proxies": proxies, "profile": map[string]any{"store-selected": true}, "proxy-groups": []any{map[string]any{"name": "AGY", "type": "select", "proxies": keys}}, "rules": []string{"MATCH,AGY"}}
+	if controller {
+		config["external-controller"] = fmt.Sprintf("127.0.0.1:%d", cfg.ControllerPort)
+		config["secret"] = cfg.ControllerSecret
+	} else {
+		config["log-level"] = "silent"
+	}
+	return yaml.Marshal(config)
+}
+func (c *Core) Validate(data []byte) error {
+	cfg, err := c.Store.Config()
+	if err != nil {
+		return err
+	}
+	core, err := cfg.Executable("core")
+	if err != nil {
+		return err
+	}
+	dir, err := os.MkdirTemp(c.Store.Dir, "validate-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(dir)
+	file := filepath.Join(dir, "config.yaml")
+	if err = common.PrivateWrite(file, data); err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, core, "-t", "-d", dir, "-f", file)
+	if err = cmd.Run(); err != nil {
+		return fmt.Errorf("Mihomo rejected the configuration; existing nodes were preserved")
+	}
+	return nil
+}
+func (c *Core) Save() error {
+	nodes, err := c.Store.Nodes()
+	if err != nil {
+		return err
+	}
+	cfg, err := c.Store.Config()
+	if err != nil {
+		return err
+	}
+	selected := c.Store.Selected()
+	if selected == "" && len(nodes) > 0 {
+		selected = nodes[0].Key
+		if err = c.Store.Select(selected); err != nil {
+			return err
+		}
+	}
+	data, err := c.Config(nodes, cfg, selected, cfg.Port, true)
+	if err != nil {
+		return err
+	}
+	if err = c.Validate(data); err != nil {
+		return err
+	}
+	return common.PrivateWrite(filepath.Join(c.Store.Dir, "config.yaml"), data)
+}
+func (c *Core) Start() error {
+	c.Mu.Lock()
+	defer c.Mu.Unlock()
+	if c.Ready() {
+		return c.restoreSelection()
+	}
+	if c.cancel != nil {
+		return fmt.Errorf("proxy is already starting")
+	}
+	cfg, err := c.Store.Config()
+	if err != nil {
+		return err
+	}
+	core, err := cfg.Executable("core")
+	if err != nil {
+		return err
+	}
+	if _, err = os.Stat(filepath.Join(c.Store.Dir, "config.yaml")); err != nil {
+		return fmt.Errorf("import nodes before starting the proxy")
+	}
+	for _, port := range []int{cfg.Port, cfg.ControllerPort} {
+		listener, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
+		if err != nil {
+			return fmt.Errorf("port %d is occupied by another process", port)
+		}
+		listener.Close()
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	c.cancel = cancel
+	c.done = done
+	go func() {
+		defer close(done)
+		for ctx.Err() == nil {
+			log, err := os.OpenFile(filepath.Join(c.Store.Dir, "core.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
+			if err != nil {
+				return
+			}
+			cmd := exec.CommandContext(ctx, core, "-d", c.Store.Dir, "-f", filepath.Join(c.Store.Dir, "config.yaml"))
+			cmd.Stdout = log
+			cmd.Stderr = log
+			_ = cmd.Run()
+			log.Close()
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(3 * time.Second):
+			}
+		}
+	}()
+	for range 100 {
+		if c.Ready() {
+			return c.restoreSelection()
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	cancel()
+	<-done
+	c.cancel = nil
+	return fmt.Errorf("proxy startup failed; inspect core.log")
+}
+func (c *Core) Stop() error {
+	c.Mu.Lock()
+	defer c.Mu.Unlock()
+	if c.cancel == nil {
+		if c.Ready() {
+			return fmt.Errorf("proxy is owned by a different process; stop its service first")
+		}
+		return nil
+	}
+	c.cancel()
+	<-c.done
+	c.cancel = nil
+	return nil
+}
+func (c *Core) Switch(key string) error {
+	var node model.Node
+	if err := c.Store.DB.First(&node, "id = ? OR key = ?", key, key).Error; err != nil {
+		return fmt.Errorf("node not found")
+	}
+	if !c.Ready() {
+		if err := c.Start(); err != nil {
+			return err
+		}
+	}
+	previous := c.Store.Selected()
+	if err := c.Request(context.Background(), "/proxies/AGY", "PUT", map[string]any{"name": node.Key}, nil); err != nil {
+		return err
+	}
+	if err := c.Store.Select(node.Key); err != nil {
+		return err
+	}
+	if err := c.Save(); err != nil {
+		_ = c.Store.Select(previous)
+		_ = c.Request(context.Background(), "/proxies/AGY", "PUT", map[string]any{"name": previous}, nil)
+		return err
+	}
+	return nil
+}
+func (c *Core) Delay(ctx context.Context, node model.Node) (int, error) {
+	cfg, err := c.Store.Config()
+	if err != nil {
+		return 0, err
+	}
+	query := url.Values{"timeout": []string{"5000"}, "url": []string{cfg.ProbeURL}}
+	var result struct {
+		Delay int `json:"delay"`
+	}
+	err = c.Request(ctx, "/proxies/"+url.PathEscape(node.Key)+"/delay?"+query.Encode(), "GET", nil, &result)
+	return result.Delay, err
+}
+
+func (c *Core) restoreSelection() error {
+	selected := c.Store.Selected()
+	if selected == "" {
+		return nil
+	}
+	return c.Request(context.Background(), "/proxies/AGY", "PUT", map[string]any{"name": selected}, nil)
+}

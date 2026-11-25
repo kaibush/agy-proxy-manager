@@ -1,0 +1,24 @@
+services:
+  agy-proxy:
+    image: agy-proxy-manager:local
+    build: .
+    container_name: agy-proxy-manager
+    restart: unless-stopped
+    stop_grace_period: 60s
+    ports:
+      - "127.0.0.1:7910:7910"
+      - "127.0.0.1:7900:7900"
+    volumes:
+      - agy-data:/data
+    environment:
+      AGY_PROXY_BIND: 0.0.0.0
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    networks:
+      - agy
+volumes:
+  agy-data:
+networks:
+  agy:
