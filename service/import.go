@@ -30,6 +30,28 @@ type ImportInput struct {
 	Content        string `json:"content"`
 	ExcludePattern string `json:"exclude_pattern"`
 }
+
+type SourceEditInput struct {
+	Name           string `json:"name"`
+	URL            string `json:"url"`
+	Content        string `json:"content"`
+	ExcludePattern string `json:"exclude_pattern"`
+	Refresh        bool   `json:"refresh"`
+}
+
+type SourceDetail struct {
+	ID             uint      `json:"id"`
+	Name           string    `json:"name"`
+	URL            string    `json:"url"`
+	ExcludePattern string    `json:"exclude_pattern"`
+	UpdatedAt      time.Time `json:"updated_at"`
+	Remote         bool      `json:"remote"`
+	Count          int64     `json:"count"`
+	Content        string    `json:"content"`
+}
+
+var ErrSourceNotFound = errors.New("source not found")
+
 type Importer struct {
 	Store *model.Store
 	Core  *Core
@@ -479,6 +501,307 @@ func (i *Importer) selectedBefore(nodes []model.Node) string {
 	}
 	return ""
 }
+func (i *Importer) Detail(id uint) (SourceDetail, error) {
+	var source model.Source
+	if err := i.Store.DB.First(&source, id).Error; err != nil {
+		return SourceDetail{}, ErrSourceNotFound
+	}
+	var nodes []model.Node
+	if err := i.Store.DB.Where("source_id = ?", source.ID).Order("name").Find(&nodes).Error; err != nil {
+		return SourceDetail{}, err
+	}
+	proxies := make([]map[string]any, 0, len(nodes))
+	for _, node := range nodes {
+		var entry map[string]any
+		if err := json.Unmarshal([]byte(node.Raw), &entry); err == nil && len(entry) > 0 {
+			proxies = append(proxies, entry)
+		}
+	}
+	content := ""
+	if len(proxies) > 0 {
+		if data, err := yaml.Marshal(map[string]any{"proxies": proxies}); err == nil {
+			content = string(data)
+		}
+	}
+	return SourceDetail{
+		ID:             source.ID,
+		Name:           source.Name,
+		URL:            source.URL,
+		ExcludePattern: source.ExcludePattern,
+		UpdatedAt:      source.UpdatedAt,
+		Remote:         source.URL != "",
+		Count:          int64(len(nodes)),
+		Content:        content,
+	}, nil
+}
+
+func (i *Importer) Edit(ctx context.Context, id uint, input SourceEditInput) error {
+	var oldSource model.Source
+	if err := i.Store.DB.First(&oldSource, id).Error; err != nil {
+		return ErrSourceNotFound
+	}
+	newName := strings.TrimSpace(input.Name)
+	if newName == "" || strings.ContainsAny(newName, "\r\n") {
+		return fmt.Errorf("source name is required")
+	}
+	newURL := strings.TrimSpace(input.URL)
+	if newURL != "" {
+		u, err := url.Parse(newURL)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			return fmt.Errorf("subscription URL must use HTTP or HTTPS")
+		}
+	}
+	if newName != oldSource.Name {
+		var conflict model.Source
+		if err := i.Store.DB.First(&conflict, "name = ? AND id <> ?", newName, oldSource.ID).Error; err == nil {
+			return fmt.Errorf("source name %q already exists", newName)
+		}
+	}
+	var filter *regexp.Regexp
+	if input.ExcludePattern != "" {
+		var err error
+		filter, err = regexp.Compile(input.ExcludePattern)
+		if err != nil {
+			return fmt.Errorf("invalid exclusion pattern")
+		}
+	}
+
+	all, err := i.Store.Nodes()
+	if err != nil {
+		return err
+	}
+	oldSourceNodes := []model.Node{}
+	oldByName := map[string]model.Node{}
+	oldIDs := []string{}
+	prospective := []model.Node{}
+	for _, node := range all {
+		if node.SourceID == oldSource.ID {
+			oldSourceNodes = append(oldSourceNodes, node)
+			oldByName[node.Name] = node
+			oldIDs = append(oldIDs, node.ID)
+		} else {
+			prospective = append(prospective, node)
+		}
+	}
+
+	var raw []map[string]any
+	switch {
+	case strings.TrimSpace(input.Content) != "":
+		raw, err = Decode(ctx, input.Content, "", 0)
+		if err != nil {
+			return err
+		}
+	case newURL != "" && (input.Refresh || oldSource.URL == ""):
+		text, fetchErr := fetch(ctx, newURL)
+		if fetchErr != nil {
+			return fetchErr
+		}
+		raw, err = Decode(ctx, text, "", 0)
+		if err != nil {
+			return err
+		}
+	default:
+		if len(oldSourceNodes) == 0 {
+			return fmt.Errorf("source has no nodes; provide a URL or configuration")
+		}
+		raw = make([]map[string]any, 0, len(oldSourceNodes))
+		for _, node := range oldSourceNodes {
+			var entry map[string]any
+			if err := json.Unmarshal([]byte(node.Raw), &entry); err != nil {
+				return err
+			}
+			raw = append(raw, entry)
+		}
+	}
+
+	imported := []model.Node{}
+	seen := map[string]bool{}
+	keyRenames := map[string]string{}
+	idRenames := map[string]string{}
+	for _, entry := range raw {
+		name, ok := entry["name"].(string)
+		if !ok || name == "" {
+			return fmt.Errorf("node name is missing")
+		}
+		if filter != nil && filter.MatchString(name) {
+			continue
+		}
+		key := newName + " / " + name
+		if seen[key] {
+			return fmt.Errorf("duplicate node name")
+		}
+		seen[key] = true
+		sum := sha256.Sum256([]byte(key))
+		newID := hex.EncodeToString(sum[:4])
+		rawJSON := common.JSON(entry)
+		node := model.Node{
+			ID:           newID,
+			SourceID:     oldSource.ID,
+			Key:          key,
+			Name:         name,
+			Subscription: newName,
+			Raw:          rawJSON,
+			Status:       "untested",
+		}
+		if prev, ok := oldByName[name]; ok && prev.Raw == rawJSON {
+			node.DelayMS = prev.DelayMS
+			node.ProbedAt = prev.ProbedAt
+			node.Status = prev.Status
+			node.Model = prev.Model
+			node.CheckedAt = prev.CheckedAt
+			node.Attempts = prev.Attempts
+			node.VerifiedProfile = prev.VerifiedProfile
+			if prev.Key != key {
+				keyRenames[prev.Key] = key
+			}
+			idRenames[prev.ID] = newID
+		}
+		imported = append(imported, node)
+		prospective = append(prospective, node)
+	}
+	if len(imported) == 0 {
+		return fmt.Errorf("no nodes remain after filtering")
+	}
+
+	cfg, err := i.Store.Config()
+	if err != nil {
+		return err
+	}
+	prevSelected := i.Store.Selected()
+	selected := prevSelected
+	if renamed, ok := keyRenames[prevSelected]; ok {
+		selected = renamed
+	}
+	exists := false
+	for _, node := range prospective {
+		exists = exists || node.Key == selected
+	}
+	if !exists {
+		selected = prospective[0].Key
+	}
+
+	prevSlots, err := i.Store.Slots()
+	if err != nil {
+		return err
+	}
+	nextSlots := make([]model.Slot, len(prevSlots))
+	slotsChanged := false
+	for idx, slot := range prevSlots {
+		next := slot
+		if renamed, ok := keyRenames[slot.Node]; ok {
+			next.Node = renamed
+			slotsChanged = true
+		}
+		nextSlots[idx] = next
+	}
+
+	data, err := i.Core.ConfigWithSlots(prospective, cfg, selected, cfg.Port, true, nextSlots)
+	if err != nil {
+		return err
+	}
+	if err = i.Core.Validate(data); err != nil {
+		return err
+	}
+
+	var prevVerifications []model.Verification
+	if len(oldIDs) > 0 {
+		if err = i.Store.DB.Where("node_id IN ?", oldIDs).Find(&prevVerifications).Error; err != nil {
+			return err
+		}
+	}
+	migratedVerifications := make([]model.Verification, 0, len(prevVerifications))
+	for _, v := range prevVerifications {
+		if nextID, ok := idRenames[v.NodeID]; ok {
+			copyV := v
+			copyV.NodeID = nextID
+			migratedVerifications = append(migratedVerifications, copyV)
+		}
+	}
+
+	configFile := filepath.Join(i.Store.Dir, "config.yaml")
+	previousConfig, _ := os.ReadFile(configFile)
+	wasRunning := i.Core.Ready()
+
+	err = i.Store.DB.Transaction(func(tx *gorm.DB) error {
+		updatedSource := model.Source{
+			ID:             oldSource.ID,
+			Name:           newName,
+			URL:            newURL,
+			ExcludePattern: input.ExcludePattern,
+			UpdatedAt:      time.Now().UTC(),
+		}
+		if err := tx.Save(&updatedSource).Error; err != nil {
+			return err
+		}
+		if err := tx.Where("source_id = ?", oldSource.ID).Delete(&model.Node{}).Error; err != nil {
+			return err
+		}
+		if err := tx.Create(&imported).Error; err != nil {
+			return err
+		}
+		if len(oldIDs) > 0 {
+			if err := tx.Where("node_id IN ?", oldIDs).Delete(&model.Verification{}).Error; err != nil {
+				return err
+			}
+		}
+		if len(migratedVerifications) > 0 {
+			if err := tx.Create(&migratedVerifications).Error; err != nil {
+				return err
+			}
+		}
+		if err := tx.Save(&model.Setting{Key: "selected", Value: selected}).Error; err != nil {
+			return err
+		}
+		if slotsChanged {
+			if err := tx.Save(&model.Setting{Key: "slots", Value: common.JSON(nextSlots)}).Error; err != nil {
+				return err
+			}
+		}
+		return common.PrivateWrite(configFile, data)
+	})
+	if err != nil {
+		if previousConfig != nil {
+			_ = common.PrivateWrite(configFile, previousConfig)
+		}
+		return err
+	}
+
+	if wasRunning {
+		if err = i.Core.Stop(); err == nil {
+			err = i.Core.Start()
+		}
+		if err != nil {
+			_ = i.Store.DB.Transaction(func(tx *gorm.DB) error {
+				tx.Save(&oldSource)
+				tx.Where("source_id = ?", oldSource.ID).Delete(&model.Node{})
+				if len(oldSourceNodes) > 0 {
+					tx.Create(&oldSourceNodes)
+				}
+				newIDs := make([]string, 0, len(imported))
+				for _, n := range imported {
+					newIDs = append(newIDs, n.ID)
+				}
+				if len(newIDs) > 0 {
+					tx.Where("node_id IN ?", newIDs).Delete(&model.Verification{})
+				}
+				if len(prevVerifications) > 0 {
+					tx.Create(&prevVerifications)
+				}
+				if slotsChanged {
+					tx.Save(&model.Setting{Key: "slots", Value: common.JSON(prevSlots)})
+				}
+				return tx.Save(&model.Setting{Key: "selected", Value: prevSelected}).Error
+			})
+			if previousConfig != nil {
+				_ = common.PrivateWrite(configFile, previousConfig)
+			}
+			_ = i.Core.Start()
+			return fmt.Errorf("edit rolled back because proxy restart failed")
+		}
+	}
+	return nil
+}
+
 func (i *Importer) Update(ctx context.Context, id uint) error {
 	var source model.Source
 	if err := i.Store.DB.First(&source, id).Error; err != nil {

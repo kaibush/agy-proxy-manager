@@ -193,11 +193,28 @@ test('multi-account slots list only verified nodes sorted by latency and allow i
   await route.fulfill({json:{id,delay_ms:36,probed_at:'2026-11-26T01:00:00Z',ok:true}});
  });
  await page.getByRole('link',{name:'设置',exact:true}).click();
- const slotSelect=page.locator('#profiles-slots select').first();
- await expect(slotSelect).toBeVisible();
- const optionTexts=await slotSelect.locator('option').allTextContents();
- expect(optionTexts.some(t=>t.includes('US A')&&t.includes('100ms'))).toBe(true);
+ const combobox=page.locator('#profiles-slots [role="combobox"]').first();
+ await expect(combobox).toBeVisible();
+ await expect(combobox).toContainText('US A');
+ await expect(combobox).toContainText('100ms');
+
+ // Open searchable combobox and verify only verified nodes appear
+ await combobox.click();
+ const listbox=page.getByRole('listbox');
+ await expect(listbox).toBeVisible();
+ const optionTexts=await listbox.getByRole('option').allTextContents();
+ expect(optionTexts.some(t=>t.includes('US A')&&t.includes('100 ms'))).toBe(true);
  expect(optionTexts.some(t=>t.includes('Japan B'))).toBe(false);
+
+ // Typing in filter input narrows the options cleanly
+ const filterInput=page.getByLabel('过滤节点');
+ await filterInput.fill('no-such-node-xyz');
+ await expect(listbox.getByText('没有匹配的已验证节点')).toBeVisible();
+ await filterInput.fill('美国');
+ await expect(listbox.getByRole('option',{name:/US A/})).toBeVisible();
+ await listbox.getByRole('option',{name:/US A/}).click();
+ await expect(listbox).toHaveCount(0);
+
  const probeBtn=page.locator('#profiles-slots .slot-probe-btn').first();
  await expect(probeBtn).toContainText('100 ms');
  await probeBtn.click();
@@ -217,4 +234,44 @@ test('tasks render as aligned HTML table and open details in a dialog',async({pa
  await expect(dialog.getByText('US A',{exact:true})).toBeVisible();
  await dialog.getByRole('button',{name:'关闭',exact:true}).click();
  await expect(dialog).toHaveCount(0);
+});
+
+test('subscriptions support viewing current YAML config and editing source settings',async({page})=>{
+ const updates: Array<Record<string,unknown>>=[];
+ await page.route('**/api/sources/1',async route=>{
+  if(route.request().method()==='GET'){
+   await route.fulfill({json:{id:1,name:'Example',url:'https://sub.example.test/link',exclude_pattern:'Expire',remote:true,count:2,updated_at:'2026-01-01T00:00:00Z',content:'proxies:\n  - name: US A\n    type: vless\n    server: 1.1.1.1\n    port: 443\n'}});
+   return;
+  }
+  if(route.request().method()==='PUT'){
+   updates.push(JSON.parse(route.request().postData()||'{}'));
+   await route.fulfill({json:{ok:true}});
+   return;
+  }
+  await route.continue();
+ });
+ await page.getByRole('link',{name:'订阅管理',exact:true}).click();
+ await page.getByRole('button',{name:'配置与编辑 Example',exact:true}).click();
+ const dialog=page.getByRole('dialog');
+ await expect(dialog).toBeVisible();
+ await expect(dialog.getByLabel('来源名称')).toHaveValue('Example');
+ await expect(dialog.getByLabel('订阅链接')).toHaveValue('https://sub.example.test/link');
+
+ // Switch to YAML config viewer tab
+ await dialog.getByRole('button',{name:'当前节点配置 YAML',exact:true}).click();
+ await expect(dialog.getByText('proxies:')).toBeVisible();
+ await expect(dialog.getByText('https://sub.example.test/link')).toBeVisible();
+
+ // Switch back to edit tab and save updated name + regex
+ await dialog.getByRole('button',{name:'编辑订阅',exact:true}).click();
+ await dialog.getByLabel('来源名称').fill('Renamed Airport');
+ await dialog.getByLabel('排除节点名称（正则表达式，可选）').fill('Expire|Traffic');
+ await dialog.getByRole('button',{name:'仅保存配置',exact:true}).click();
+ await expect.poll(()=>updates.length).toBe(1);
+ expect(updates[0]).toMatchObject({
+  name:'Renamed Airport',
+  url:'https://sub.example.test/link',
+  exclude_pattern:'Expire|Traffic',
+  refresh:false,
+ });
 });

@@ -4,6 +4,7 @@ import { Check, Loader2, Plus, Shuffle, Trash2, Zap } from "lucide-react";
 import { api, post, safeDelay, type ProfileStatus } from "../api";
 import { useApp } from "../context";
 import { SignalMeter } from "../components/ui";
+import { NodeCombobox } from "../components/shadcn/node-combobox";
 
 interface Slot {
   name: string;
@@ -106,12 +107,21 @@ export function Slots() {
               const boundNode = slot.node
                 ? nodeByKey.get(slot.node)
                 : undefined;
-              const isBoundVerified = boundNode?.status === "verified";
               const probing = boundNode ? probingIds.has(boundNode.id) : false;
               const flashed = boundNode ? flashedIds.has(boundNode.id) : false;
               const failed = boundNode
                 ? probeFailedIds.has(boundNode.id)
                 : false;
+
+              const occupiedBy = new Map<string, string[]>();
+              for (let idx = 0; idx < rows.length; idx++) {
+                if (idx === i) continue;
+                const other = rows[idx];
+                if (!other.node || !other.name.trim()) continue;
+                const list = occupiedBy.get(other.node) || [];
+                list.push(other.name.trim());
+                occupiedBy.set(other.node, list);
+              }
 
               const tone = ["amber", "sky", "peach", "mint", "cyan"][i % 5];
               return (
@@ -150,57 +160,22 @@ export function Slots() {
                     />
                   </label>
 
-                  <label className="field slot-node-col">
+                  <div className="field slot-node-col">
                     <span>
                       {t("独立节点（仅显示验证可用）", "Verified exit node")}
                     </span>
-                    <select
+                    <NodeCombobox
                       value={slot.node}
-                      onChange={(e) => change(i, { node: e.target.value })}
-                    >
-                      <option value="">
-                        {t("未分配（拒绝连接）", "Unassigned (reject)")}
-                      </option>
-                      {slot.node && !boundNode && (
-                        <option value={slot.node}>
-                          ⚠{" "}
-                          {t(
-                            `节点已移除：${slot.node}`,
-                            `Removed node: ${slot.node}`,
-                          )}
-                        </option>
+                      onChange={(nextKey) => change(i, { node: nextKey })}
+                      nodes={verifiedNodes}
+                      boundNode={boundNode}
+                      occupiedBy={occupiedBy}
+                      ariaLabel={t(
+                        `${slot.name || `出口 ${i + 1}`} 独立节点`,
+                        `${slot.name || `Slot ${i + 1}`} verified exit node`,
                       )}
-                      {slot.node && boundNode && !isBoundVerified && (
-                        <option value={slot.node}>
-                          ⚠{" "}
-                          {t(
-                            `当前未通过验证：${boundNode.key}`,
-                            `Unverified: ${boundNode.key}`,
-                          )}
-                        </option>
-                      )}
-                      {verifiedNodes.map((n) => {
-                        const delayText = n.delay_ms
-                          ? `${n.delay_ms}ms`
-                          : t("未测速", "unprobed");
-                        const otherUsers = rows
-                          .filter(
-                            (r, idx) =>
-                              idx !== i && r.node === n.key && r.name.trim(),
-                          )
-                          .map((r) => r.name);
-                        const suffix = otherUsers.length
-                          ? ` [${otherUsers.join(", ")} ${t("使用中", "in use")}]`
-                          : "";
-                        return (
-                          <option key={n.id} value={n.key}>
-                            [{delayText}] {n.name} · {n.subscription}
-                            {suffix}
-                          </option>
-                        );
-                      })}
-                    </select>
-                  </label>
+                    />
+                  </div>
 
                   <div className="field slot-delay-col">
                     <span>{t("出口延迟", "Latency")}</span>

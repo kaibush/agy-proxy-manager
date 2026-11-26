@@ -45,6 +45,10 @@ export interface Source {
   remote: boolean;
   exclude_pattern: string;
 }
+export interface SourceDetail extends Source {
+  url: string;
+  content: string;
+}
 export interface Job {
   profile?: string;
   id: string;
@@ -182,6 +186,10 @@ const REGION_RULES: Array<[RegExp, RegionInfo]> = [
   [
     /德国|德國|🇩🇪|\bde\b|germany|frankfurt/i,
     { code: "DE", zh: "德国", en: "DE" },
+  ],
+  [
+    /意大利|義大利|🇮🇹|\bit\b|italy|milan|rome/i,
+    { code: "IT", zh: "意大利", en: "IT" },
   ],
   [/法国|法國|🇫🇷|\bfr\b|france|paris/i, { code: "FR", zh: "法国", en: "FR" }],
   [

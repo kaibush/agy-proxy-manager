@@ -64,6 +64,17 @@ func (c *Core) Ready() bool {
 	return c.Request(ctx, "/version", "GET", nil, &result) == nil
 }
 func (c *Core) Config(nodes []model.Node, cfg common.Config, selected string, port int, controller bool) ([]byte, error) {
+	var slots []model.Slot
+	if controller {
+		var err error
+		slots, err = c.Store.Slots()
+		if err != nil {
+			return nil, err
+		}
+	}
+	return c.ConfigWithSlots(nodes, cfg, selected, port, controller, slots)
+}
+func (c *Core) ConfigWithSlots(nodes []model.Node, cfg common.Config, selected string, port int, controller bool, slots []model.Slot) ([]byte, error) {
 	keys := []string{}
 	proxies := []map[string]any{}
 	for _, node := range nodes {
@@ -87,10 +98,6 @@ func (c *Core) Config(nodes []model.Node, cfg common.Config, selected string, po
 	}
 	config := map[string]any{"mixed-port": port, "bind-address": cfg.ProxyBind, "allow-lan": cfg.ProxyBind != "127.0.0.1", "mode": "rule", "log-level": "info", "proxies": proxies, "profile": map[string]any{"store-selected": true}, "proxy-groups": []any{map[string]any{"name": "AGY", "type": "select", "proxies": keys}}, "rules": []string{"MATCH,AGY"}}
 	if controller {
-		slots, err := c.Store.Slots()
-		if err != nil {
-			return nil, err
-		}
 		groups := config["proxy-groups"].([]any)
 		listeners := []any{}
 		for _, slot := range slots {

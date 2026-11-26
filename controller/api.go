@@ -95,6 +95,23 @@ func (a *API) Sources(c *gin.Context) {
 	}
 	c.JSON(200, rows)
 }
+func (a *API) Source(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil || id < 1 {
+		failure(c, fmt.Errorf("invalid source ID"))
+		return
+	}
+	detail, err := a.Engine.Importer.Detail(uint(id))
+	if err != nil {
+		if errors.Is(err, service.ErrSourceNotFound) {
+			c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+			return
+		}
+		failure(c, err)
+		return
+	}
+	c.JSON(200, detail)
+}
 func (a *API) Import(c *gin.Context) {
 	var input service.ImportInput
 	if err := c.ShouldBindJSON(&input); err != nil {
@@ -102,6 +119,27 @@ func (a *API) Import(c *gin.Context) {
 		return
 	}
 	if err := a.Engine.Import(c.Request.Context(), input); err != nil {
+		failure(c, err)
+		return
+	}
+	c.JSON(200, gin.H{"ok": true})
+}
+func (a *API) EditSource(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil || id < 1 {
+		failure(c, fmt.Errorf("invalid source ID"))
+		return
+	}
+	var input service.SourceEditInput
+	if err := c.ShouldBindJSON(&input); err != nil {
+		failure(c, fmt.Errorf("invalid source edit payload"))
+		return
+	}
+	if err := a.Engine.Mutate(func() error { return a.Engine.Importer.Edit(c.Request.Context(), uint(id), input) }); err != nil {
+		if errors.Is(err, service.ErrSourceNotFound) {
+			c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+			return
+		}
 		failure(c, err)
 		return
 	}
