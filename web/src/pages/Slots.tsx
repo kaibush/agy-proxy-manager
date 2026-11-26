@@ -113,7 +113,7 @@ export function Slots() {
                 ? probeFailedIds.has(boundNode.id)
                 : false;
 
-              const tone = ["coral", "amber", "rose", "sky", "copper"][i % 5];
+              const tone = ["amber", "sky", "peach", "mint", "cyan"][i % 5];
               return (
                 <div key={i} className={`slot-row slot-tone-${tone}`}>
                   <label className="field">

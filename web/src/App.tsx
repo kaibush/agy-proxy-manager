@@ -21,7 +21,7 @@ export default function App() {
     document.documentElement.dataset.theme = theme;
     localStorage.setItem("agy-theme", theme);
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute("content", dark ? "#121418" : "#f6f7f9");
+    if (meta) meta.setAttribute("content", dark ? "#0d1117" : "#ffffff");
     const statusBar = document.querySelector(
       'meta[name="apple-mobile-web-app-status-bar-style"]',
     );

@@ -1,6 +1,13 @@
-import { useEffect, useState, type ReactNode } from "react";
-import { Check, Copy, Radio, X } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { Check, Copy, Radio } from "lucide-react";
 import { useApp, statusLabel } from "../context";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "./shadcn/dialog";
 
 export function Badge({ status }: { status: string }) {
   const { t } = useApp();
@@ -88,41 +95,16 @@ export function Modal({
   onClose: () => void;
   wide?: boolean;
 }) {
-  useEffect(() => {
-    const key = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    document.addEventListener("keydown", key);
-    return () => {
-      document.body.style.overflow = prevOverflow;
-      document.removeEventListener("keydown", key);
-    };
-  }, [onClose]);
-
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <section
-        className={`modal-sheet ${wide ? "wide" : ""}`}
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="sheet-handle" aria-hidden="true" />
-        <div className="modal-head">
-          <div className="modal-head-copy">
-            <h2>{title}</h2>
-            {description && <p>{description}</p>}
-          </div>
-          <button className="icon-button" aria-label="Close" onClick={onClose}>
-            <X size={17} />
-          </button>
-        </div>
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent wide={wide} aria-label={title}>
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          {description && <DialogDescription>{description}</DialogDescription>}
+        </DialogHeader>
         <div className="modal-body">{children}</div>
-      </section>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -171,14 +153,14 @@ export function PageTitle({
   children,
 }: {
   title: string;
-  description: string;
+  description?: string;
   children?: ReactNode;
 }) {
   return (
     <header className="page-header">
       <div className="page-header-copy">
         <h1>{title}</h1>
-        <p>{description}</p>
+        {description && <p>{description}</p>}
       </div>
       {children && <div className="page-header-actions">{children}</div>}
     </header>

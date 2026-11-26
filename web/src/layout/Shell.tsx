@@ -126,7 +126,6 @@ export function Shell({
     return () => clearTimeout(timeout);
   }, [toast]);
 
-  // Lock background scroll when mobile drawer is open (prevents iOS scroll bleed)
   useEffect(() => {
     if (!mobile) return;
     const prev = document.body.style.overflow;
@@ -136,7 +135,6 @@ export function Shell({
     };
   }, [mobile]);
 
-  // Global Cmd/Ctrl + K shortcut for Command Palette
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
@@ -320,16 +318,32 @@ export function Shell({
       ),
     );
 
-  const nav = [
-    ["/dashboard", t("总览", "Overview"), Compass],
-    ["/nodes", t("代理节点", "Proxy nodes"), Server],
-    ["/sources", t("订阅管理", "Subscriptions"), Layers3],
-    ["/jobs", t("测试任务", "Tasks"), Activity],
-    ["/profiles", t("AGY 账号", "AGY accounts"), Users],
-    ["/settings", t("设置", "Settings"), SettingsIcon],
-  ] as const;
-  const currentTitle =
-    nav.find(([path]) => location.pathname.startsWith(path))?.[1] || "";
+  const navGroups = [
+    {
+      title: t("常规", "General"),
+      items: [
+        { path: "/dashboard", label: t("总览", "Overview"), icon: Compass },
+        { path: "/nodes", label: t("代理节点", "Proxy nodes"), icon: Server },
+        {
+          path: "/sources",
+          label: t("订阅管理", "Subscriptions"),
+          icon: Layers3,
+        },
+        { path: "/jobs", label: t("测试任务", "Tasks"), icon: Activity },
+      ],
+    },
+    {
+      title: t("账号与系统", "Accounts & System"),
+      items: [
+        {
+          path: "/profiles",
+          label: t("AGY 账号", "AGY accounts"),
+          icon: Users,
+        },
+        { path: "/settings", label: t("设置", "Settings"), icon: SettingsIcon },
+      ],
+    },
+  ];
 
   const mobileTabs = [
     { path: "/dashboard", label: t("总览", "Home"), icon: Compass },
@@ -367,122 +381,138 @@ export function Shell({
   return (
     <AppContext.Provider value={value}>
       <div className={`app-shell ${mobile ? "mobile-open" : ""}`}>
-        <aside className="sidebar">
-          <div className="sidebar-brand">
-            <NavLink
-              to="/dashboard"
-              className="brand-link"
-              onClick={() => setMobile(false)}
-            >
-              <Logo />
-              <strong>AGY Proxy</strong>
-            </NavLink>
-            <button
-              className="icon-button mobile-only"
-              onClick={() => setMobile(false)}
-              aria-label="Close navigation"
-            >
-              <X size={18} />
-            </button>
-          </div>
-
-          <nav className="primary-tabs">
-            {nav.map(([path, label, Icon]) => (
-              <NavLink key={path} to={path} onClick={() => setMobile(false)}>
-                <Icon size={16} strokeWidth={1.85} aria-hidden="true" />
-                <span>{label}</span>
-                {path === "/jobs" && activeJobCount > 0 && (
-                  <span className="nav-count mono" aria-hidden="true">
-                    {activeJobCount}
-                  </span>
-                )}
+        {/* Full-width pure white top bar (new-api style) */}
+        <header className="top-nav-shell">
+          <div className="top-nav-inner">
+            <div className="top-nav-left">
+              <button
+                className="icon-button mobile-only"
+                onClick={() => setMobile(true)}
+                aria-label="Open navigation"
+              >
+                <Menu size={18} />
+              </button>
+              <NavLink
+                to="/dashboard"
+                className="brand-link"
+                aria-hidden="true"
+                tabIndex={-1}
+              >
+                <Logo />
+                <strong>AGY Proxy</strong>
+                <span className="version-tag mono">
+                  v{value.status?.version || "0.3.0"}
+                </span>
               </NavLink>
-            ))}
-          </nav>
-
-          <div className="sidebar-foot">
-            <div className="sidebar-foot-row">
-              <span
-                className={`status-dot ${value.status?.running ? "live" : ""}`}
-              />
-              <span>
-                {value.status?.running
-                  ? t("代理运行中", "Proxy online")
-                  : t("代理已停止", "Proxy offline")}
-              </span>
             </div>
-            <code className="mono">
-              {bindHost}:{proxyPort}
-            </code>
-            <span className="mono sidebar-version">
-              v{value.status?.version || "0.3.0"}
-            </span>
+
+            <div className="top-nav-right">
+              <button
+                type="button"
+                className="cmd-trigger"
+                onClick={() => setShowPalette(true)}
+                aria-label={t("快捷搜索", "Quick search")}
+              >
+                <Search size={14} />
+                <span className="cmd-trigger-text">
+                  {t("搜索节点或页面", "Search nodes or pages")}
+                </span>
+                <kbd className="kbd-chip">⌘K</kbd>
+              </button>
+
+              <div className="top-tools">
+                <button
+                  className="lang-btn"
+                  onClick={() => setLang(lang === "zh" ? "en" : "zh")}
+                >
+                  {lang === "zh" ? "EN" : "中文"}
+                </button>
+                <button
+                  className="icon-button"
+                  onClick={() => setDark(!dark)}
+                  aria-label={t("切换主题", "Change theme")}
+                >
+                  {dark ? <Sun size={16} /> : <Moon size={16} />}
+                </button>
+                <button
+                  className="icon-button"
+                  title={t("退出", "Sign out")}
+                  aria-label={t("退出", "Sign out")}
+                  onClick={() =>
+                    act(async () => {
+                      await post("/logout");
+                      query.clear();
+                      logout();
+                    })
+                  }
+                >
+                  <LogOut size={16} />
+                </button>
+              </div>
+            </div>
           </div>
-        </aside>
-        {mobile && (
-          <div className="sidebar-overlay" onClick={() => setMobile(false)} />
-        )}
+        </header>
 
-        <div className="app-main">
-          <header className="top-nav-shell">
-            <div className="top-nav-inner">
-              <div className="top-nav-left">
-                <button
-                  className="icon-button mobile-only"
-                  onClick={() => setMobile(true)}
-                  aria-label="Open navigation"
-                >
-                  <Menu size={18} />
-                </button>
-                <span className="page-crumb">{currentTitle}</span>
+        <div className="shell-body">
+          {/* Pure white grouped left sidebar (new-api style) */}
+          <aside className="sidebar">
+            <div className="drawer-head mobile-only">
+              <div className="brand-link">
+                <Logo />
+                <strong>AGY Proxy</strong>
               </div>
-
-              <div className="top-nav-right">
-                <button
-                  type="button"
-                  className="cmd-trigger"
-                  onClick={() => setShowPalette(true)}
-                  aria-label={t("快捷搜索", "Quick search")}
-                >
-                  <Search size={13} />
-                  <span className="cmd-trigger-text">
-                    {t("搜索…", "Search…")}
-                  </span>
-                  <kbd className="kbd-chip">⌘K</kbd>
-                </button>
-
-                <div className="top-tools">
-                  <button
-                    className="lang-btn"
-                    onClick={() => setLang(lang === "zh" ? "en" : "zh")}
-                  >
-                    {lang === "zh" ? "EN" : "中文"}
-                  </button>
-                  <button
-                    className="icon-button"
-                    onClick={() => setDark(!dark)}
-                    aria-label={t("切换主题", "Change theme")}
-                  >
-                    {dark ? <Sun size={15} /> : <Moon size={15} />}
-                  </button>
-                  <button
-                    className="icon-button"
-                    title={t("退出", "Sign out")}
-                    aria-label={t("退出", "Sign out")}
-                    onClick={() =>
-                      act(async () => {
-                        await post("/logout");
-                        query.clear();
-                        logout();
-                      })
-                    }
-                  >
-                    <LogOut size={15} />
-                  </button>
-                </div>
-              </div>
+              <button
+                className="icon-button"
+                onClick={() => setMobile(false)}
+                aria-label="Close navigation"
+              >
+                <X size={18} />
+              </button>
             </div>
-          </header>
+
+            <nav className="primary-tabs">
+              {navGroups.map((group) => (
+                <div className="nav-group" key={group.title}>
+                  <div className="nav-group-label">{group.title}</div>
+                  {group.items.map(({ path, label, icon: Icon }) => (
+                    <NavLink
+                      key={path}
+                      to={path}
+                      onClick={() => setMobile(false)}
+                    >
+                      <Icon size={16} strokeWidth={1.75} aria-hidden="true" />
+                      <span>{label}</span>
+                      {path === "/jobs" && activeJobCount > 0 && (
+                        <span className="nav-count mono" aria-hidden="true">
+                          {activeJobCount}
+                        </span>
+                      )}
+                    </NavLink>
+                  ))}
+                </div>
+              ))}
+            </nav>
+
+            <div className="sidebar-foot">
+              <div className="sidebar-foot-row">
+                <span
+                  className={`status-dot ${value.status?.running ? "live" : ""}`}
+                />
+                <span>
+                  {value.status?.running
+                    ? t("代理运行中", "Proxy online")
+                    : t("代理已停止", "Proxy offline")}
+                </span>
+              </div>
+              <code className="mono">
+                {bindHost}:{proxyPort}
+              </code>
+            </div>
+          </aside>
+
+          {mobile && (
+            <div className="sidebar-overlay" onClick={() => setMobile(false)} />
+          )}
 
           <main className="main-container">
             <Routes>
@@ -525,7 +555,7 @@ export function Shell({
                   aria-current={isActive ? "page" : undefined}
                 >
                   <span className="mobile-tab-icon">
-                    <Icon size={19} strokeWidth={isActive ? 2.2 : 1.75} />
+                    <Icon size={19} strokeWidth={isActive ? 2.1 : 1.75} />
                     {tab.path === "/jobs" && activeJobCount > 0 && (
                       <span className="mobile-tab-badge mono">
                         {activeJobCount}

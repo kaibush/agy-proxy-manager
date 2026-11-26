@@ -4,12 +4,12 @@ import {
   Activity,
   ArrowUpRight,
   Check,
+  Globe,
   Layers3,
   Loader2,
   Play,
   Plus,
-  Server,
-  ShieldCheck,
+  Radio,
   Square,
   Zap,
 } from "lucide-react";
@@ -22,6 +22,7 @@ import {
   PageTitle,
   SignalMeter,
 } from "../components/ui";
+import { Stats } from "../components/Stats";
 
 export function Dashboard() {
   const {
@@ -47,207 +48,132 @@ export function Dashboard() {
     .sort((a, b) => safeDelay(a.delay_ms) - safeDelay(b.delay_ms))
     .slice(0, 6);
 
-  const totalNodes = status?.nodes ?? nodes.length;
-  const verifiedCount = status?.verified ?? verifiedNodes.length;
-  const passRatio =
-    totalNodes > 0 ? Math.round((verifiedCount / totalNodes) * 100) : 0;
-  const fastest = recommendations.find((n) => n.delay_ms && n.delay_ms > 0);
-
   const port = status?.port || settings?.port || 7900;
   const bind = settings?.proxy_bind || "127.0.0.1";
   const selectedProbing = selected ? probingIds.has(selected.id) : false;
 
   return (
     <>
-      <PageTitle
-        title={t("工作空间总览", "Workspace overview")}
-        description={t(
-          "本机多端口代理总控：实时监控默认出口、各 AGY 账号独立路由、优选节点与流水线任务。",
-          "Local multi-port gateway console: live default exit, per-account routing, verified nodes, and tasks.",
-        )}
-      >
+      <PageTitle title={t("工作空间总览", "Workspace overview")}>
         <button className="button" onClick={openImport}>
           <Plus size={14} />
           {t("导入订阅", "Import subscription")}
         </button>
+      </PageTitle>
+
+      {/* new-api style airy metadata pills bar */}
+      <div className="meta-pill-strip">
+        <div className="meta-pill-group">
+          <span className={`meta-pill ${status?.running ? "is-sky" : ""}`}>
+            <span className={`status-dot ${status?.running ? "live" : ""}`} />
+            {status?.running
+              ? t("默认出口 · 运行中", "Default exit · Online")
+              : t("默认出口 · 已停止", "Default exit · Stopped")}
+          </span>
+          <span className="meta-pill mono">
+            <Globe size={12} />
+            {bind}:{port}
+            <CopyButton
+              compact
+              value={`${bind}:${port}`}
+              label={t("复制代理地址", "Copy proxy address")}
+              feedback={t(`已复制 ${bind}:${port}`, `Copied ${bind}:${port}`)}
+            />
+          </span>
+          {selected?.model && (
+            <span className="meta-pill mono">{selected.model}</span>
+          )}
+        </div>
         <button
-          className="button primary"
+          className="button small"
+          disabled={busy || nodes.length === 0}
+          onClick={() =>
+            act(
+              () => post(status?.running ? "/proxy/stop" : "/proxy/start"),
+              t("代理状态已更新", "Proxy status updated"),
+            )
+          }
+        >
+          {status?.running ? <Square size={12} /> : <Play size={12} />}
+          {status?.running
+            ? t("停止代理", "Stop proxy")
+            : t("启动代理", "Start proxy")}
+        </button>
+      </div>
+
+      {/* new-api style airy rounded banner card for active default exit */}
+      <section
+        className="airy-banner"
+        aria-label={t("默认出口连接", "Default connection")}
+      >
+        <div className="airy-banner-left">
+          <span className="airy-banner-emblem" aria-hidden="true">
+            <Radio size={20} />
+          </span>
+          <div className="airy-banner-copy">
+            <div className="airy-banner-title-row">
+              <h2>
+                {selected?.name ||
+                  t("尚未选择默认出口节点", "No default exit selected")}
+              </h2>
+              {selected && (
+                <button
+                  type="button"
+                  className={`delay-pill-btn mono ${selectedProbing ? "is-probing" : ""}`}
+                  disabled={selectedProbing}
+                  onClick={() => void probeNode(selected.id)}
+                  title={t(
+                    "单击立即测速默认出口",
+                    "Click to probe default exit",
+                  )}
+                >
+                  {selectedProbing ? (
+                    <Loader2 size={12} className="spin" />
+                  ) : (
+                    <>
+                      <SignalMeter delay={selected.delay_ms} />
+                      <span>
+                        {selected.delay_ms
+                          ? `${selected.delay_ms} ms`
+                          : t("测速", "Probe")}
+                      </span>
+                    </>
+                  )}
+                </button>
+              )}
+            </div>
+            <div className="airy-banner-sub">
+              <span>
+                <Layers3 size={12} />
+                {selected?.subscription ||
+                  t(
+                    "导入订阅后即可分配默认出口",
+                    "Import a subscription to assign a default exit",
+                  )}
+              </span>
+              {selected?.protocol && (
+                <span
+                  className={`proto-pill mono proto-${selected.protocol.toLowerCase()}`}
+                >
+                  {protocolLabel(selected.protocol)}
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <button
+          className="button primary pill"
           disabled={busy || nodes.length === 0}
           onClick={() => submit("best")}
         >
           <Zap size={14} />
           {t("自动优选", "Auto select")}
         </button>
-      </PageTitle>
-
-      {/* Modern Flat Gateway Cockpit + Integrated KPI Matrix */}
-      <section
-        className="cockpit-grid"
-        aria-label={t("默认出口连接", "Default connection")}
-      >
-        <div className="cockpit-hero">
-          <div className="cockpit-top">
-            <div className="cockpit-badges">
-              <span className={`badge ${status?.running ? "good" : "neutral"}`}>
-                <span className="badge-dot" />
-                {status?.running
-                  ? t("默认出口 · 运行中", "Default exit · Online")
-                  : t("默认出口 · 已停止", "Default exit · Stopped")}
-              </span>
-              <span className="endpoint-copy-group">
-                <code className="cockpit-endpoint mono">
-                  {bind}:{port}
-                </code>
-                <CopyButton
-                  compact
-                  value={`${bind}:${port}`}
-                  label={t("复制代理地址", "Copy proxy address")}
-                  feedback={t(
-                    `已复制 ${bind}:${port}`,
-                    `Copied ${bind}:${port}`,
-                  )}
-                />
-              </span>
-            </div>
-
-            <button
-              className="button small"
-              disabled={busy || nodes.length === 0}
-              onClick={() =>
-                act(
-                  () => post(status?.running ? "/proxy/stop" : "/proxy/start"),
-                  t("代理状态已更新", "Proxy status updated"),
-                )
-              }
-            >
-              {status?.running ? <Square size={12} /> : <Play size={12} />}
-              {status?.running
-                ? t("停止代理", "Stop proxy")
-                : t("启动代理", "Start proxy")}
-            </button>
-          </div>
-
-          <div className="cockpit-route">
-            <div className="cockpit-route-node">
-              <span className="cockpit-kicker mono">ACTIVE DEFAULT EXIT</span>
-              <h2 className="cockpit-node-name">
-                {selected?.name ||
-                  t("尚未选择默认出口节点", "No default exit selected")}
-              </h2>
-            </div>
-
-            {selected && (
-              <button
-                type="button"
-                className={`slot-probe-btn mono ${selectedProbing ? "is-probing" : ""}`}
-                disabled={selectedProbing}
-                onClick={() => void probeNode(selected.id)}
-                title={t("单击立即测速默认出口", "Click to probe default exit")}
-              >
-                {selectedProbing ? (
-                  <>
-                    <Loader2 size={13} className="spin" />
-                    <span>{t("测速中", "Probing")}</span>
-                  </>
-                ) : (
-                  <>
-                    <SignalMeter delay={selected.delay_ms} />
-                    <span className="good">
-                      {selected.delay_ms
-                        ? `${selected.delay_ms} ms`
-                        : t("点击测速", "Probe")}
-                    </span>
-                  </>
-                )}
-              </button>
-            )}
-          </div>
-
-          <div className="cockpit-foot">
-            <span>
-              <Layers3 size={13} />
-              {selected?.subscription ||
-                t("导入订阅后即可分配出口", "Import a subscription to begin")}
-            </span>
-            {selected?.protocol && (
-              <span className="proto-pill mono">
-                {protocolLabel(selected.protocol)}
-              </span>
-            )}
-            {selected?.model && (
-              <code className="mono cockpit-model">{selected.model}</code>
-            )}
-          </div>
-        </div>
-
-        <div className="cockpit-kpis" aria-label={t("关键指标", "Metrics")}>
-          <div className="kpi-cell">
-            <div className="kpi-label-row">
-              <span className="kpi-label">{t("全部节点", "Total nodes")}</span>
-              <span className="kpi-icon tone-slate" aria-hidden="true">
-                <Server size={13} />
-              </span>
-            </div>
-            <strong className="kpi-value mono">{status?.nodes ?? "—"}</strong>
-            <span className="kpi-sub">
-              {t("已导入节点池", "Imported pool")}
-            </span>
-          </div>
-
-          <div className="kpi-cell">
-            <div className="kpi-label-row">
-              <span className="kpi-label">{t("验证可用", "Verified")}</span>
-              <span className="kpi-head-right">
-                {totalNodes > 0 && (
-                  <span className="kpi-pct mono good">{passRatio}%</span>
-                )}
-                <span className="kpi-icon tone-coral" aria-hidden="true">
-                  <ShieldCheck size={13} />
-                </span>
-              </span>
-            </div>
-            <strong className="kpi-value mono good">
-              {status?.verified ?? "—"}
-            </strong>
-            <div className="thin-track" aria-hidden="true">
-              <span style={{ width: `${passRatio}%` }} />
-            </div>
-          </div>
-
-          <div className="kpi-cell">
-            <div className="kpi-label-row">
-              <span className="kpi-label">
-                {t("最低可用延迟", "Lowest latency")}
-              </span>
-              <span className="kpi-icon tone-amber" aria-hidden="true">
-                <Zap size={13} />
-              </span>
-            </div>
-            <strong className="kpi-value mono">
-              {fastest?.delay_ms ?? "—"}
-              {fastest?.delay_ms ? <small>ms</small> : null}
-            </strong>
-            <span className="kpi-sub" title={fastest?.name}>
-              {fastest?.name || t("待测速验证", "Pending check")}
-            </span>
-          </div>
-
-          <div className="kpi-cell">
-            <div className="kpi-label-row">
-              <span className="kpi-label">
-                {t("订阅来源", "Subscriptions")}
-              </span>
-              <span className="kpi-icon tone-rose" aria-hidden="true">
-                <Layers3 size={13} />
-              </span>
-            </div>
-            <strong className="kpi-value mono">{status?.sources ?? "—"}</strong>
-            <span className="kpi-sub">
-              {t("本机独立存储", "Stored locally")}
-            </span>
-          </div>
-        </div>
       </section>
+
+      {/* 4 Soft-Corner-Glow Stat Cards (1:1 new-api aesthetic) */}
+      <Stats />
 
       <ProfileOverview />
 
@@ -258,7 +184,7 @@ export function Dashboard() {
               <h2>{t("值得连接的节点", "Verified exits")}</h2>
               <p>
                 {t(
-                  "仅显示验证可用节点并按延迟升序排列，单击延迟可直接重测",
+                  "验证可用节点按延迟排序，单击延迟直接重测",
                   "Verified exits ordered by latency. Click any delay to probe.",
                 )}
               </p>
@@ -277,7 +203,7 @@ export function Dashboard() {
                 "Import a subscription, then run node verification.",
               )}
             >
-              <button className="button primary" onClick={openImport}>
+              <button className="button primary pill" onClick={openImport}>
                 <Plus size={14} />
                 {t("导入订阅", "Import subscription")}
               </button>
@@ -369,7 +295,7 @@ export function Dashboard() {
           <div className="panel-head">
             <div>
               <h2>{t("最近任务", "Recent tasks")}</h2>
-              <p>{t("最近执行的流水线任务", "Latest pipeline runs")}</p>
+              <p>{t("最近执行的测速与验证记录", "Latest runs")}</p>
             </div>
             <NavLink
               className="text-action"
@@ -397,6 +323,11 @@ export function Dashboard() {
                   ? Math.min(100, Math.round((job.completed / job.total) * 100))
                   : 0;
                 const isRunning = active(job);
+                const barTone = isRunning
+                  ? "is-running"
+                  : job.passed === 0 && job.completed > 0
+                    ? "is-empty"
+                    : "is-done";
                 return (
                   <NavLink
                     className="feed-row-compact"
@@ -405,7 +336,7 @@ export function Dashboard() {
                   >
                     <div className="feed-compact-main">
                       <span
-                        className={`status-dot ${isRunning ? "live" : job.status === "succeeded" ? "live" : ""}`}
+                        className={`status-dot ${isRunning ? "live" : job.status === "succeeded" && job.passed > 0 ? "live" : ""}`}
                       />
                       <div>
                         <strong>
@@ -425,13 +356,17 @@ export function Dashboard() {
                     <div className="feed-compact-right">
                       <div className="compact-bar small" aria-hidden="true">
                         <span
-                          className={isRunning ? "is-running" : ""}
+                          className={barTone}
                           style={{ width: `${pct}%` }}
                         />
                       </div>
                       <span className="mono feed-ratio">
-                        <strong className="good">{job.passed}</strong>/
-                        {job.total}
+                        <strong
+                          className={job.passed > 0 ? "good" : "dense-muted"}
+                        >
+                          {job.passed}
+                        </strong>
+                        /{job.total}
                       </span>
                       <Badge status={job.status} />
                     </div>
