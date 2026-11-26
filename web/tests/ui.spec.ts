@@ -183,3 +183,24 @@ test('command palette searches nodes and triggers instant probe',async({page})=>
  await dialog.getByRole('button',{name:/Japan B/}).click();
  await expect.poll(()=>probed).toEqual(['fixture-b']);
 });
+
+test('multi-account slots list only verified nodes sorted by latency and allow inline probing',async({page})=>{
+ const probed: string[]=[];
+ await page.route('**/api/slots',route=>route.fulfill({json:[{name:'agy1',port:7901,node:'Example / A'}]}));
+ await page.route('**/api/nodes/*/probe',async route=>{
+  const id=new URL(route.request().url()).pathname.split('/')[3];
+  probed.push(id);
+  await route.fulfill({json:{id,delay_ms:36,probed_at:'2026-11-26T01:00:00Z',ok:true}});
+ });
+ await page.getByRole('link',{name:'设置',exact:true}).click();
+ const slotSelect=page.locator('#profiles-slots select').first();
+ await expect(slotSelect).toBeVisible();
+ const optionTexts=await slotSelect.locator('option').allTextContents();
+ expect(optionTexts.some(t=>t.includes('US A')&&t.includes('100ms'))).toBe(true);
+ expect(optionTexts.some(t=>t.includes('Japan B'))).toBe(false);
+ const probeBtn=page.locator('#profiles-slots .slot-probe-btn').first();
+ await expect(probeBtn).toContainText('100 ms');
+ await probeBtn.click();
+ await expect.poll(()=>probed).toEqual(['fixture-a']);
+ await expect(probeBtn).toContainText('36 ms');
+});

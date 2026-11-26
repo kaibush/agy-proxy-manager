@@ -1,10 +1,11 @@
 import { ProfileUsage } from "./ProfileUsage";
+import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { NavLink, useLocation } from "react-router-dom";
-import { AlertTriangle, ArrowUpRight } from "lucide-react";
+import { AlertTriangle, ArrowUpRight, Loader2 } from "lucide-react";
 import { api, type ProfileStatus } from "../api";
 import { useApp } from "../context";
-import { CopyButton, PageTitle } from "../components/ui";
+import { CopyButton, PageTitle, SignalMeter } from "../components/ui";
 import { Slots } from "./Slots";
 import { ProfileRemoteControl } from "./ProfileRemoteControl";
 
@@ -19,9 +20,13 @@ function authMethodLabel(
 }
 
 export function ProfileOverview() {
-  const { t } = useApp();
+  const { t, nodes, probeNode, probingIds } = useApp();
   const location = useLocation();
   const onProfilesPage = location.pathname.startsWith("/profiles");
+  const nodeByKey = useMemo(
+    () => new Map(nodes.map((n) => [n.key, n])),
+    [nodes],
+  );
   const query = useQuery({
     queryKey: ["profile-status"],
     queryFn: () => api<ProfileStatus[]>("/slots/status"),
@@ -118,14 +123,50 @@ export function ProfileOverview() {
                   <div className="kv-row">
                     <dt>{t("实际使用节点", "Live node")}</dt>
                     <dd className="kv-strong">
-                      {p.controller_available
-                        ? p.current_node === "REJECT"
-                          ? t(
-                              "拒绝连接（未分配有效节点）",
-                              "Rejecting (no valid node)",
-                            )
-                          : p.current_node
-                        : t("无法读取内核状态", "Core status unavailable")}
+                      {p.controller_available ? (
+                        p.current_node === "REJECT" ? (
+                          t(
+                            "拒绝连接（未分配有效节点）",
+                            "Rejecting (no valid node)",
+                          )
+                        ) : (
+                          <span className="endpoint-copy-group">
+                            <span>{p.current_node}</span>
+                            {(() => {
+                              const liveNode = nodeByKey.get(p.current_node);
+                              if (!liveNode) return null;
+                              const isProbing = probingIds.has(liveNode.id);
+                              return (
+                                <button
+                                  type="button"
+                                  className="inline-delay-pill mono"
+                                  disabled={isProbing}
+                                  onClick={() => void probeNode(liveNode.id)}
+                                  title={t(
+                                    "单击直接测速此节点",
+                                    "Click to probe this node",
+                                  )}
+                                >
+                                  {isProbing ? (
+                                    <Loader2 size={11} className="spin" />
+                                  ) : (
+                                    <>
+                                      <SignalMeter delay={liveNode.delay_ms} />
+                                      <span>
+                                        {liveNode.delay_ms
+                                          ? `${liveNode.delay_ms}ms`
+                                          : t("测速", "Probe")}
+                                      </span>
+                                    </>
+                                  )}
+                                </button>
+                              );
+                            })()}
+                          </span>
+                        )
+                      ) : (
+                        t("无法读取内核状态", "Core status unavailable")
+                      )}
                     </dd>
                   </div>
 
