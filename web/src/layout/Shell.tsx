@@ -8,6 +8,7 @@ import {
   Moon,
   Search,
   Server,
+  Settings as SettingsIcon,
   Sun,
   Users,
   X,
@@ -320,13 +321,15 @@ export function Shell({
     );
 
   const nav = [
-    ["/dashboard", t("总览", "Overview")],
-    ["/nodes", t("代理节点", "Proxy nodes")],
-    ["/sources", t("订阅管理", "Subscriptions")],
-    ["/jobs", t("测试任务", "Tasks")],
-    ["/profiles", t("AGY 账号", "AGY accounts")],
-    ["/settings", t("设置", "Settings")],
+    ["/dashboard", t("总览", "Overview"), Compass],
+    ["/nodes", t("代理节点", "Proxy nodes"), Server],
+    ["/sources", t("订阅管理", "Subscriptions"), Layers3],
+    ["/jobs", t("测试任务", "Tasks"), Activity],
+    ["/profiles", t("AGY 账号", "AGY accounts"), Users],
+    ["/settings", t("设置", "Settings"), SettingsIcon],
   ] as const;
+  const currentTitle =
+    nav.find(([path]) => location.pathname.startsWith(path))?.[1] || "";
 
   const mobileTabs = [
     { path: "/dashboard", label: t("总览", "Home"), icon: Compass },
@@ -364,161 +367,146 @@ export function Shell({
   return (
     <AppContext.Provider value={value}>
       <div className={`app-shell ${mobile ? "mobile-open" : ""}`}>
-        <header className="top-nav-shell">
-          <div className="top-nav-inner">
-            <div className="top-nav-left">
-              <button
-                className="icon-button mobile-only"
-                onClick={() => setMobile(true)}
-                aria-label="Open navigation"
-              >
-                <Menu size={18} />
-              </button>
+        <aside className="sidebar">
+          <div className="sidebar-brand">
+            <NavLink
+              to="/dashboard"
+              className="brand-link"
+              onClick={() => setMobile(false)}
+            >
+              <Logo />
+              <strong>AGY Proxy</strong>
+            </NavLink>
+            <button
+              className="icon-button mobile-only"
+              onClick={() => setMobile(false)}
+              aria-label="Close navigation"
+            >
+              <X size={18} />
+            </button>
+          </div>
 
-              <NavLink
-                to="/dashboard"
-                className="brand-link"
-                aria-hidden="true"
-                tabIndex={-1}
-              >
-                <Logo />
-                <strong>AGY Proxy</strong>
-                <span className="version-tag mono">
-                  {value.status?.version || "0.3.0"}
-                </span>
+          <nav className="primary-tabs">
+            {nav.map(([path, label, Icon]) => (
+              <NavLink key={path} to={path} onClick={() => setMobile(false)}>
+                <Icon size={16} strokeWidth={1.8} aria-hidden="true" />
+                <span>{label}</span>
+                {path === "/jobs" && activeJobCount > 0 && (
+                  <span className="nav-count mono" aria-hidden="true">
+                    {activeJobCount}
+                  </span>
+                )}
               </NavLink>
+            ))}
+          </nav>
 
-              <aside className="sidebar">
-                <div className="drawer-head mobile-only">
-                  <div className="drawer-brand">
-                    <Logo />
-                    <strong>AGY Proxy</strong>
-                  </div>
+          <div className="sidebar-foot">
+            <div className="sidebar-foot-row">
+              <span
+                className={`status-dot ${value.status?.running ? "live" : ""}`}
+              />
+              <span>
+                {value.status?.running
+                  ? t("代理运行中", "Proxy online")
+                  : t("代理已停止", "Proxy offline")}
+              </span>
+            </div>
+            <code className="mono">
+              {bindHost}:{proxyPort}
+            </code>
+            <span className="mono sidebar-version">
+              v{value.status?.version || "0.3.0"}
+            </span>
+          </div>
+        </aside>
+        {mobile && (
+          <div className="sidebar-overlay" onClick={() => setMobile(false)} />
+        )}
+
+        <div className="app-main">
+          <header className="top-nav-shell">
+            <div className="top-nav-inner">
+              <div className="top-nav-left">
+                <button
+                  className="icon-button mobile-only"
+                  onClick={() => setMobile(true)}
+                  aria-label="Open navigation"
+                >
+                  <Menu size={18} />
+                </button>
+                <span className="page-crumb">{currentTitle}</span>
+              </div>
+
+              <div className="top-nav-right">
+                <button
+                  type="button"
+                  className="cmd-trigger"
+                  onClick={() => setShowPalette(true)}
+                  aria-label={t("快捷搜索", "Quick search")}
+                >
+                  <Search size={13} />
+                  <span className="cmd-trigger-text">
+                    {t("搜索…", "Search…")}
+                  </span>
+                  <kbd className="kbd-chip">⌘K</kbd>
+                </button>
+
+                <div className="top-tools">
+                  <button
+                    className="lang-btn"
+                    onClick={() => setLang(lang === "zh" ? "en" : "zh")}
+                  >
+                    {lang === "zh" ? "EN" : "中文"}
+                  </button>
                   <button
                     className="icon-button"
-                    onClick={() => setMobile(false)}
-                    aria-label="Close navigation"
+                    onClick={() => setDark(!dark)}
+                    aria-label={t("切换主题", "Change theme")}
                   >
-                    <X size={18} />
+                    {dark ? <Sun size={15} /> : <Moon size={15} />}
+                  </button>
+                  <button
+                    className="icon-button"
+                    title={t("退出", "Sign out")}
+                    aria-label={t("退出", "Sign out")}
+                    onClick={() =>
+                      act(async () => {
+                        await post("/logout");
+                        query.clear();
+                        logout();
+                      })
+                    }
+                  >
+                    <LogOut size={15} />
                   </button>
                 </div>
-
-                <nav className="primary-tabs">
-                  {nav.map(([path, label]) => (
-                    <NavLink
-                      key={path}
-                      to={path}
-                      onClick={() => setMobile(false)}
-                    >
-                      <span>{label}</span>
-                      {path === "/jobs" && activeJobCount > 0 && (
-                        <span className="nav-count mono" aria-hidden="true">
-                          {activeJobCount}
-                        </span>
-                      )}
-                    </NavLink>
-                  ))}
-                </nav>
-
-                <div className="drawer-foot mobile-only">
-                  <span className="mono">
-                    {bindHost}:{proxyPort}
-                  </span>
-                </div>
-              </aside>
-              {mobile && (
-                <div
-                  className="sidebar-overlay"
-                  onClick={() => setMobile(false)}
-                />
-              )}
-            </div>
-
-            <div className="top-nav-right">
-              <button
-                type="button"
-                className="cmd-trigger"
-                onClick={() => setShowPalette(true)}
-                aria-label={t("快捷搜索", "Quick search")}
-              >
-                <Search size={13} />
-                <span className="cmd-trigger-text">
-                  {t("搜索…", "Search…")}
-                </span>
-                <kbd className="kbd-chip">⌘K</kbd>
-              </button>
-
-              <span
-                className={`gateway-status ${value.status?.running ? "online" : ""}`}
-              >
-                <span
-                  className={`status-dot ${value.status?.running ? "live" : ""}`}
-                />
-                <span>
-                  {value.status?.running
-                    ? t("代理运行中", "Proxy online")
-                    : t("代理已停止", "Proxy offline")}
-                </span>
-                <code className="mono status-port">
-                  {bindHost}:{proxyPort}
-                </code>
-              </span>
-
-              <div className="top-tools">
-                <button
-                  className="lang-btn"
-                  onClick={() => setLang(lang === "zh" ? "en" : "zh")}
-                >
-                  {lang === "zh" ? "EN" : "中文"}
-                </button>
-                <button
-                  className="icon-button"
-                  onClick={() => setDark(!dark)}
-                  aria-label={t("切换主题", "Change theme")}
-                >
-                  {dark ? <Sun size={15} /> : <Moon size={15} />}
-                </button>
-                <button
-                  className="icon-button"
-                  title={t("退出", "Sign out")}
-                  aria-label={t("退出", "Sign out")}
-                  onClick={() =>
-                    act(async () => {
-                      await post("/logout");
-                      query.clear();
-                      logout();
-                    })
-                  }
-                >
-                  <LogOut size={15} />
-                </button>
               </div>
             </div>
-          </div>
-        </header>
+          </header>
 
-        <main className="main-container">
-          <Routes>
-            <Route path="/" element={<Navigate to="/dashboard" replace />} />
-            <Route path="/dashboard" element={<Dashboard />} />
-            <Route path="/nodes" element={<Nodes />} />
-            <Route path="/sources" element={<Sources />} />
-            <Route path="/jobs" element={<Tasks />} />
-            <Route path="/profiles" element={<Profiles />} />
-            <Route path="/settings" element={<SettingsPage />} />
-            <Route path="*" element={<Navigate to="/dashboard" replace />} />
-          </Routes>
+          <main className="main-container">
+            <Routes>
+              <Route path="/" element={<Navigate to="/dashboard" replace />} />
+              <Route path="/dashboard" element={<Dashboard />} />
+              <Route path="/nodes" element={<Nodes />} />
+              <Route path="/sources" element={<Sources />} />
+              <Route path="/jobs" element={<Tasks />} />
+              <Route path="/profiles" element={<Profiles />} />
+              <Route path="/settings" element={<SettingsPage />} />
+              <Route path="*" element={<Navigate to="/dashboard" replace />} />
+            </Routes>
 
-          <footer className="page-footer">
-            <span>AGY Proxy Manager</span>
-            <span>
-              {t(
-                "本机独立多端口入口 · 不修改系统代理或 TUN",
-                "Local multi-port endpoints · System proxy & TUN untouched",
-              )}
-            </span>
-          </footer>
-        </main>
+            <footer className="page-footer">
+              <span>AGY Proxy Manager</span>
+              <span>
+                {t(
+                  "本机独立多端口入口 · 不修改系统代理或 TUN",
+                  "Local multi-port endpoints · System proxy & TUN untouched",
+                )}
+              </span>
+            </footer>
+          </main>
+        </div>
 
         {!mobile && (
           <nav
