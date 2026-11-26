@@ -9,7 +9,7 @@ import { CopyButton, PageTitle, SignalMeter } from "../components/ui";
 import { Slots } from "./Slots";
 import { ProfileRemoteControl } from "./ProfileRemoteControl";
 
-const ACCOUNT_TONES = ["teal", "coral", "rose", "amber", "sky"] as const;
+const ACCOUNT_TONES = ["coral", "amber", "rose", "sky", "copper"] as const;
 
 export function accountTone(index: number) {
   return ACCOUNT_TONES[index % ACCOUNT_TONES.length];

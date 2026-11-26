@@ -32,7 +32,7 @@ export function Stats() {
           <span className="metric-label">{t("验证可用", "Verified")}</span>
           <span className="kpi-head-right">
             {total > 0 && <span className="metric-pct mono">{passRatio}%</span>}
-            <span className="kpi-icon tone-teal" aria-hidden="true">
+            <span className="kpi-icon tone-coral" aria-hidden="true">
               <ShieldCheck size={13} />
             </span>
           </span>
@@ -66,7 +66,7 @@ export function Stats() {
       <div className="metric-item">
         <div className="metric-head-inline">
           <span className="metric-label">{t("订阅来源", "Subscriptions")}</span>
-          <span className="kpi-icon tone-coral" aria-hidden="true">
+          <span className="kpi-icon tone-rose" aria-hidden="true">
             <Layers3 size={13} />
           </span>
         </div>

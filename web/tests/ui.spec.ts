@@ -204,3 +204,17 @@ test('multi-account slots list only verified nodes sorted by latency and allow i
  await expect.poll(()=>probed).toEqual(['fixture-a']);
  await expect(probeBtn).toContainText('36 ms');
 });
+
+test('tasks render as aligned HTML table and open details in a dialog',async({page})=>{
+ const job={id:'job-modal-1',type:'test',profile:'agy1',status:'succeeded',total:1,completed:1,passed:1,model:'fixture',concurrency:4,sources:['Example'],error:'',created_at:'2026-11-26T01:00:00Z',finished_at:'2026-11-26T01:00:05Z'};
+ await page.route('**/api/jobs',route=>route.fulfill({json:[job]}));
+ await page.route('**/api/jobs/job-modal-1',route=>route.fulfill({json:{job,items:[{node_id:'fixture-a',name:'US A',subscription:'Example',state:'verified',ok:true,delay_ms:80,attempts:[{ok:true,status:'success',seconds:1.2,response:'hi'}]}]}}));
+ await page.getByRole('link',{name:'测试任务',exact:true}).click();
+ await expect(page.locator('table.tasks-table tbody tr.task-card')).toHaveCount(1);
+ await page.getByRole('button',{name:'详情',exact:true}).click();
+ const dialog=page.getByRole('dialog');
+ await expect(dialog).toBeVisible();
+ await expect(dialog.getByText('US A',{exact:true})).toBeVisible();
+ await dialog.getByRole('button',{name:'关闭',exact:true}).click();
+ await expect(dialog).toHaveCount(0);
+});

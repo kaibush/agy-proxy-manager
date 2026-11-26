@@ -80,11 +80,13 @@ export function Modal({
   description,
   children,
   onClose,
+  wide = false,
 }: {
   title: string;
   description?: string;
   children: ReactNode;
   onClose: () => void;
+  wide?: boolean;
 }) {
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
@@ -102,7 +104,7 @@ export function Modal({
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <section
-        className="modal-sheet"
+        className={`modal-sheet ${wide ? "wide" : ""}`}
         role="dialog"
         aria-modal="true"
         aria-label={title}

@@ -3,8 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
   Activity,
-  ChevronDown,
-  ChevronRight,
+  FileText,
   Loader2,
   Play,
   Square,
@@ -13,49 +12,39 @@ import {
 } from "lucide-react";
 import { api, post, type Job, type JobDetail, type JobItem } from "../api";
 import { useApp, active, timeLabel, statusLabel } from "../context";
-import { Badge, Empty, PageTitle, SignalMeter } from "../components/ui";
+import { Badge, Empty, Modal, PageTitle, SignalMeter } from "../components/ui";
 
 export function Tasks() {
   const { t, jobs, act, busy, submit, nodes, lang } = useApp();
   const [searchParams, setSearchParams] = useSearchParams();
   const [filter, setFilter] = useState("all");
-  const [expanded, setExpanded] = useState<Set<string>>(() => {
-    const target = searchParams.get("job");
-    return target ? new Set([target]) : new Set();
-  });
+  const [detailJobId, setDetailJobId] = useState<string | null>(() =>
+    searchParams.get("job"),
+  );
 
   const activeCount = jobs.filter(active).length;
   const finishedCount = jobs.length - activeCount;
 
   useEffect(() => {
     const target = searchParams.get("job");
-    if (target) {
-      setExpanded((prev) => new Set(prev).add(target));
-    }
+    if (target) setDetailJobId(target);
   }, [searchParams]);
-
-  useEffect(() => {
-    const runningJob = jobs.find(active);
-    if (runningJob && expanded.size === 0 && !searchParams.get("job")) {
-      setExpanded(new Set([runningJob.id]));
-    }
-  }, [jobs]);
 
   const visible = jobs.filter(
     (j) => filter === "all" || (filter === "active" ? active(j) : !active(j)),
   );
 
-  function toggleExpand(id: string) {
-    setExpanded((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) {
-        next.delete(id);
-        if (searchParams.get("job") === id) setSearchParams({});
-      } else {
-        next.add(id);
-      }
-      return next;
-    });
+  const activeDetailJob = detailJobId
+    ? jobs.find((j) => j.id === detailJobId) || null
+    : null;
+
+  function openDetail(id: string) {
+    setDetailJobId(id);
+  }
+
+  function closeDetail() {
+    setDetailJobId(null);
+    if (searchParams.get("job")) setSearchParams({});
   }
 
   return (
@@ -63,8 +52,8 @@ export function Tasks() {
       <PageTitle
         title={t("测试任务", "Test tasks")}
         description={t(
-          "流水线视图汇总全部测速与 AGY 验证记录，点击任意行展开逐节点结果表。",
-          "Pipeline ledger for latency checks and AGY verification runs. Click any row to inspect node results.",
+          "表格汇总全部测速与 AGY 验证记录，点击「详情」在弹框中查看逐节点明细与响应日志。",
+          "Table view of all latency checks and AGY verification runs. Open Details to inspect per-node traces.",
         )}
       >
         <button
@@ -128,179 +117,195 @@ export function Tasks() {
       </div>
 
       {visible.length > 0 ? (
-        <section className="panel-card pipeline-panel">
-          <div className="pipeline-head">
-            <span>{t("任务类型", "Task")}</span>
-            <span>{t("账号 / 模型", "Account & Model")}</span>
-            <span>{t("订阅范围", "Subscriptions")}</span>
-            <span>{t("进度 / 通过", "Progress & Passed")}</span>
-            <span>{t("状态", "Status")}</span>
-            <span>{t("创建时间", "Created")}</span>
-            <span className="pipeline-col-end">{t("操作", "Actions")}</span>
-          </div>
+        <section className="panel-card">
+          <div className="table-scroll">
+            <table className="data-table tasks-table">
+              <thead>
+                <tr>
+                  <th>{t("任务类型", "Task")}</th>
+                  <th>{t("账号 / 模型", "Account & Model")}</th>
+                  <th>{t("订阅范围", "Subscriptions")}</th>
+                  <th>{t("进度 / 通过", "Progress & Passed")}</th>
+                  <th>{t("状态", "Status")}</th>
+                  <th>{t("创建时间", "Created")}</th>
+                  <th className="col-actions">{t("操作", "Actions")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {visible.map((job) => {
+                  const pct = job.total
+                    ? Math.min(
+                        100,
+                        Math.round((job.completed / job.total) * 100),
+                      )
+                    : 0;
+                  const isRunning = active(job);
+                  const jobSources = job.sources || [];
+                  const barTone = isRunning
+                    ? "is-running"
+                    : job.passed === 0 && job.completed > 0
+                      ? "is-empty"
+                      : "is-done";
 
-          <div className="pipeline-body">
-            {visible.map((job) => {
-              const pct = job.total
-                ? Math.min(100, Math.round((job.completed / job.total) * 100))
-                : 0;
-              const isOpen = expanded.has(job.id);
-              const isRunning = active(job);
-              const jobSources = job.sources || [];
-
-              return (
-                <div
-                  className={`task-card pipeline-item ${isOpen ? "is-open" : ""} ${isRunning ? "is-running" : ""}`}
-                  key={job.id}
-                >
-                  <div className="pipeline-row">
-                    <div className="pipeline-cell-main">
-                      <button
-                        type="button"
-                        className="pipeline-expand-btn"
-                        onClick={() => toggleExpand(job.id)}
-                        aria-expanded={isOpen}
-                      >
-                        {isOpen ? (
-                          <ChevronDown size={14} />
-                        ) : (
-                          <ChevronRight size={14} />
-                        )}
-                        <strong>
-                          {job.type === "probe"
-                            ? t("节点连接测速", "Latency check")
-                            : job.type === "best"
-                              ? t("自动优选出口", "Auto select")
-                              : t("AGY 可用性验证", "AGY verification")}
-                        </strong>
-                      </button>
-                      <code className="pipeline-id mono">{job.id}</code>
-                    </div>
-
-                    <div className="pipeline-cell-meta">
-                      {job.type === "probe" ? (
-                        <span className="muted-inline">
-                          {job.concurrency
-                            ? `${job.concurrency} ${t("并发", "workers")}`
-                            : "—"}
-                        </span>
-                      ) : (
-                        <>
-                          <span className="mono">
-                            {job.profile || t("默认账号", "Default")}
-                          </span>
-                          {job.model && (
-                            <small className="mono">{job.model}</small>
-                          )}
-                        </>
-                      )}
-                    </div>
-
-                    <div
-                      className="pipeline-cell-sources"
-                      title={jobSources.join(", ")}
+                  return (
+                    <tr
+                      className={`task-card ${isRunning ? "is-current" : ""}`}
+                      key={job.id}
                     >
-                      {jobSources.length > 0 ? jobSources.join("、") : "—"}
-                    </div>
+                      <td>
+                        <div className="task-cell-title">
+                          <button
+                            type="button"
+                            className="node-trigger"
+                            onClick={() => openDetail(job.id)}
+                          >
+                            {job.type === "probe"
+                              ? t("节点连接测速", "Latency check")
+                              : job.type === "best"
+                                ? t("自动优选出口", "Auto select")
+                                : t("AGY 可用性验证", "AGY verification")}
+                          </button>
+                          <code className="task-cell-id mono">{job.id}</code>
+                          {job.error && (
+                            <span className="task-cell-err">{job.error}</span>
+                          )}
+                        </div>
+                      </td>
 
-                    <div className="pipeline-cell-progress">
-                      <div className="compact-bar" aria-hidden="true">
+                      <td>
+                        <div className="task-cell-meta">
+                          {job.type === "probe" ? (
+                            <span className="dense-muted">
+                              {job.concurrency
+                                ? `${job.concurrency} ${t("并发", "workers")}`
+                                : "—"}
+                            </span>
+                          ) : (
+                            <>
+                              <span className="mono">
+                                {job.profile || t("默认账号", "Default")}
+                              </span>
+                              {job.model && (
+                                <small className="mono">{job.model}</small>
+                              )}
+                            </>
+                          )}
+                        </div>
+                      </td>
+
+                      <td>
                         <span
-                          className={isRunning ? "is-running" : ""}
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
-                      <span className="pipeline-counts mono">
-                        <strong className="good">{job.passed}</strong>
-                        <span>
-                          /{job.total}{" "}
-                          <small>
-                            ({job.completed}/{job.total})
-                          </small>
-                        </span>
-                      </span>
-                    </div>
-
-                    <div className="pipeline-cell-status">
-                      <Badge status={job.status} />
-                    </div>
-
-                    <div className="pipeline-cell-time mono">
-                      {timeLabel(job.created_at, lang)}
-                    </div>
-
-                    <div className="pipeline-cell-actions">
-                      <button
-                        type="button"
-                        className="button small"
-                        onClick={() => toggleExpand(job.id)}
-                      >
-                        {isOpen ? t("收起", "Hide") : t("详情", "Details")}
-                      </button>
-                      {isRunning && (
-                        <button
-                          type="button"
-                          className="button small"
-                          disabled={busy}
-                          onClick={() =>
-                            act(
-                              () => post(`/jobs/${job.id}/cancel`),
-                              t("取消请求已发送", "Cancellation requested"),
-                            )
-                          }
+                          className="task-cell-sources"
+                          title={jobSources.join(", ")}
                         >
-                          <Square size={11} />
-                          {t("取消", "Cancel")}
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        className="button small danger"
-                        aria-label={t(
-                          `删除任务 ${job.id}`,
-                          `Delete task ${job.id}`,
-                        )}
-                        title={
-                          isRunning
-                            ? t(
-                                "先取消任务，结束后可删除记录",
-                                "Cancel the task and wait for it to finish before deleting",
+                          {jobSources.length > 0 ? jobSources.join("、") : "—"}
+                        </span>
+                      </td>
+
+                      <td>
+                        <div className="pipeline-cell-progress">
+                          <div className="compact-bar" aria-hidden="true">
+                            <span
+                              className={barTone}
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                          <span className="pipeline-counts mono">
+                            <strong
+                              className={
+                                job.passed > 0 ? "good" : "dense-muted"
+                              }
+                            >
+                              {job.passed}
+                            </strong>
+                            <span>
+                              /{job.total}{" "}
+                              <small>
+                                ({job.completed}/{job.total})
+                              </small>
+                            </span>
+                          </span>
+                        </div>
+                      </td>
+
+                      <td>
+                        <Badge status={job.status} />
+                      </td>
+
+                      <td className="mono task-cell-time">
+                        {timeLabel(job.created_at, lang)}
+                      </td>
+
+                      <td className="col-actions">
+                        <div className="row-actions">
+                          <button
+                            type="button"
+                            className="button small"
+                            onClick={() => openDetail(job.id)}
+                          >
+                            <FileText size={12} />
+                            {t("详情", "Details")}
+                          </button>
+                          {isRunning && (
+                            <button
+                              type="button"
+                              className="button small"
+                              disabled={busy}
+                              onClick={() =>
+                                act(
+                                  () => post(`/jobs/${job.id}/cancel`),
+                                  t("取消请求已发送", "Cancellation requested"),
+                                )
+                              }
+                            >
+                              <Square size={11} />
+                              {t("取消", "Cancel")}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            className="button small danger"
+                            aria-label={t(
+                              `删除任务 ${job.id}`,
+                              `Delete task ${job.id}`,
+                            )}
+                            title={
+                              isRunning
+                                ? t(
+                                    "先取消任务，结束后可删除记录",
+                                    "Cancel the task and wait for it to finish before deleting",
+                                  )
+                                : undefined
+                            }
+                            disabled={busy || isRunning}
+                            onClick={() => {
+                              if (
+                                window.confirm(
+                                  t(
+                                    `删除任务「${job.id}」的记录？节点的测速和验证结果会保留。`,
+                                    `Delete task record “${job.id}”? Node latency and verification results will be kept.`,
+                                  ),
+                                )
                               )
-                            : undefined
-                        }
-                        disabled={busy || isRunning}
-                        onClick={() => {
-                          if (
-                            window.confirm(
-                              t(
-                                `删除任务「${job.id}」的记录？节点的测速和验证结果会保留。`,
-                                `Delete task record “${job.id}”? Node latency and verification results will be kept.`,
-                              ),
-                            )
-                          )
-                            act(
-                              () =>
-                                api(`/jobs/${encodeURIComponent(job.id)}`, {
-                                  method: "DELETE",
-                                }),
-                              t("任务记录已删除", "Task record deleted"),
-                            );
-                        }}
-                      >
-                        <Trash2 size={12} />
-                        {t("删除", "Delete")}
-                      </button>
-                    </div>
-                  </div>
-
-                  {job.error && (
-                    <div className="pipeline-row-error">{job.error}</div>
-                  )}
-
-                  {isOpen && <TaskDetailsTable job={job} />}
-                </div>
-              );
-            })}
+                                act(
+                                  () =>
+                                    api(`/jobs/${encodeURIComponent(job.id)}`, {
+                                      method: "DELETE",
+                                    }),
+                                  t("任务记录已删除", "Task record deleted"),
+                                );
+                            }}
+                          >
+                            <Trash2 size={12} />
+                            {t("删除", "Delete")}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         </section>
       ) : (
@@ -309,18 +314,22 @@ export function Tasks() {
             icon={Activity}
             title={t("这里还没有任务", "No tasks here yet")}
             description={t(
-              "运行一次批量测速或验证，流水线结果会实时汇总在这里。",
+              "运行一次批量测速或验证，结果会以表格形式实时汇总在这里。",
               "Start a batch check or verification run to inspect results here.",
             )}
           />
         </section>
       )}
+
+      {activeDetailJob && (
+        <TaskDetailModal job={activeDetailJob} onClose={closeDetail} />
+      )}
     </>
   );
 }
 
-function TaskDetailsTable({ job }: { job: Job }) {
-  const { t } = useApp();
+function TaskDetailModal({ job, onClose }: { job: Job; onClose: () => void }) {
+  const { t, lang } = useApp();
   const [sourceFilter, setSourceFilter] = useState("");
   const [stateFilter, setStateFilter] = useState<
     "all" | "running" | "passed" | "failed"
@@ -366,27 +375,12 @@ function TaskDetailsTable({ job }: { job: Job }) {
     });
   }
 
-  if (detailQuery.isLoading) {
-    return (
-      <div className="pipeline-detail-state">
-        <Loader2 className="spin" size={14} />
-        <span>{t("正在加载明细…", "Loading node results…")}</span>
-      </div>
-    );
-  }
-
-  if (items.length === 0) {
-    return (
-      <div className="pipeline-detail-state">
-        <span>
-          {t(
-            "该历史任务未保存逐节点明细，新发起的任务将展示完整表格与请求日志。",
-            "No per-node records stored for this legacy task.",
-          )}
-        </span>
-      </div>
-    );
-  }
+  const taskTitle =
+    job.type === "probe"
+      ? t("节点连接测速详情", "Latency check details")
+      : job.type === "best"
+        ? t("自动优选出口详情", "Auto selection details")
+        : t("AGY 可用性验证详情", "AGY verification details");
 
   const runningItems = items.filter(
     (i) => i.state === "running" || i.state === "queued",
@@ -401,82 +395,136 @@ function TaskDetailsTable({ job }: { job: Job }) {
   ).length;
 
   return (
-    <div className="pipeline-detail-wrap">
-      <div className="pipeline-detail-bar">
-        <div className="detail-filter-row">
-          {(
-            [
-              ["all", t("全部", "All"), items.length],
-              ["passed", t("通过", "Passed"), passedItems],
-              ["failed", t("未通过", "Failed"), failedItems],
-              ["running", t("进行中", "Active"), runningItems],
-            ] as const
-          ).map(([key, label, count]) => (
-            <button
-              key={key}
-              type="button"
-              className={`mini-filter ${stateFilter === key ? "active" : ""}`}
-              onClick={() => setStateFilter(key)}
-            >
-              {label} <span className="mono">{count}</span>
-            </button>
-          ))}
+    <Modal
+      wide
+      title={taskTitle}
+      description={`${job.id} · ${timeLabel(job.created_at, lang)}`}
+      onClose={onClose}
+    >
+      <div className="task-modal-body">
+        <div className="task-modal-meta">
+          <Badge status={job.status} />
+          {job.profile && (
+            <span className="task-meta-chip mono">
+              {t("账号", "Account")}: {job.profile}
+            </span>
+          )}
+          {job.model && (
+            <span className="task-meta-chip mono">{job.model}</span>
+          )}
+          <span className="task-meta-chip mono">
+            {t("通过", "Passed")} {job.passed}/{job.total} ·{" "}
+            {t("已完成", "Done")} {job.completed}/{job.total}
+          </span>
         </div>
 
-        {sources.length > 1 && (
-          <select
-            className="select-control"
-            value={sourceFilter}
-            onChange={(e) => setSourceFilter(e.target.value)}
-            aria-label={t("筛选订阅明细", "Filter subscription")}
-          >
-            <option value="">{t("全部订阅", "All subscriptions")}</option>
-            {sources.map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
-          </select>
-        )}
-      </div>
+        {job.error && <div className="inline-error">{job.error}</div>}
 
-      <div className="dense-result-scroll">
-        <table className="dense-result-table">
-          <thead>
-            <tr>
-              <th>{t("节点名称", "Node")}</th>
-              <th>{t("订阅", "Source")}</th>
-              <th>{t("延迟", "Latency")}</th>
-              <th>{t("结果", "Result")}</th>
-              <th>{t("说明 / 错误", "Summary")}</th>
-              <th className="col-actions">{t("响应日志", "Trace")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {filtered.map((item: JobItem) => {
-              const hasTrace = Boolean(item.attempts?.length || item.error);
-              const traceOpen = openTrace.has(item.node_id);
-              return (
-                <ResultRow
-                  key={item.node_id}
-                  item={item}
-                  hasTrace={hasTrace}
-                  traceOpen={traceOpen}
-                  onToggle={() => toggleTrace(item.node_id)}
-                />
-              );
-            })}
-            {filtered.length === 0 && (
-              <tr>
-                <td colSpan={6} className="detail-empty-filter">
-                  {t("当前筛选条件下没有节点", "No nodes match this filter")}
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
+        {detailQuery.isLoading ? (
+          <div className="callout-box">
+            <Loader2 className="spin" size={14} />
+            <span>{t("正在加载逐节点明细…", "Loading node results…")}</span>
+          </div>
+        ) : items.length === 0 ? (
+          <div className="callout-box">
+            <span>
+              {t(
+                "该历史任务未记录逐节点明细，后续新任务将自动保存完整结果与响应日志。",
+                "No per-node records stored for this legacy task.",
+              )}
+            </span>
+          </div>
+        ) : (
+          <>
+            <div className="task-modal-filterbar">
+              <div className="detail-filter-row">
+                {(
+                  [
+                    ["all", t("全部", "All"), items.length],
+                    ["passed", t("通过", "Passed"), passedItems],
+                    ["failed", t("未通过", "Failed"), failedItems],
+                    ["running", t("进行中", "Active"), runningItems],
+                  ] as const
+                ).map(([key, label, count]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    className={`mini-filter ${stateFilter === key ? "active" : ""}`}
+                    onClick={() => setStateFilter(key)}
+                  >
+                    {label} <span className="mono">{count}</span>
+                  </button>
+                ))}
+              </div>
+
+              {sources.length > 1 && (
+                <select
+                  className="select-control"
+                  value={sourceFilter}
+                  onChange={(e) => setSourceFilter(e.target.value)}
+                  aria-label={t("筛选订阅明细", "Filter subscription")}
+                >
+                  <option value="">{t("全部订阅", "All subscriptions")}</option>
+                  {sources.map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+
+            <div className="task-modal-table-wrap">
+              <table className="dense-result-table">
+                <thead>
+                  <tr>
+                    <th>{t("节点名称", "Node")}</th>
+                    <th>{t("订阅", "Source")}</th>
+                    <th>{t("延迟", "Latency")}</th>
+                    <th>{t("结果", "Result")}</th>
+                    <th>{t("说明 / 错误", "Summary")}</th>
+                    <th className="col-actions">{t("响应日志", "Trace")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filtered.map((item: JobItem) => {
+                    const hasTrace = Boolean(
+                      item.attempts?.length || item.error,
+                    );
+                    const traceOpen = openTrace.has(item.node_id);
+                    return (
+                      <ResultRow
+                        key={item.node_id}
+                        item={item}
+                        hasTrace={hasTrace}
+                        traceOpen={traceOpen}
+                        onToggle={() => toggleTrace(item.node_id)}
+                      />
+                    );
+                  })}
+                  {filtered.length === 0 && (
+                    <tr>
+                      <td colSpan={6} className="detail-empty-filter">
+                        {t(
+                          "当前筛选条件下没有节点",
+                          "No nodes match this filter",
+                        )}
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+
+        <div className="modal-actions">
+          <button type="button" className="button" onClick={onClose}>
+            {t("关闭", "Close")}
+          </button>
+        </div>
       </div>
-    </div>
+    </Modal>
   );
 }
 
@@ -521,7 +569,7 @@ function ResultRow({
         <td>
           <Badge status={item.state} />
         </td>
-        <td className="dense-summary">
+        <td className="dense-summary" title={item.error || undefined}>
           {item.error ? (
             <span className="dense-err">{item.error}</span>
           ) : totalSec ? (

@@ -201,7 +201,7 @@ export function Dashboard() {
                 {totalNodes > 0 && (
                   <span className="kpi-pct mono good">{passRatio}%</span>
                 )}
-                <span className="kpi-icon tone-teal" aria-hidden="true">
+                <span className="kpi-icon tone-coral" aria-hidden="true">
                   <ShieldCheck size={13} />
                 </span>
               </span>
@@ -237,7 +237,7 @@ export function Dashboard() {
               <span className="kpi-label">
                 {t("订阅来源", "Subscriptions")}
               </span>
-              <span className="kpi-icon tone-coral" aria-hidden="true">
+              <span className="kpi-icon tone-rose" aria-hidden="true">
                 <Layers3 size={13} />
               </span>
             </div>

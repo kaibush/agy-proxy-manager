@@ -90,8 +90,8 @@ export function Login({ t, onLogin }: { t: Translator; onLogin: () => void }) {
               <span>VERIFIED EXITS</span>
             </div>
             {[
-              ["agy1", "127.0.0.1:7901", "HK · IEPL-01", "38 ms", "teal"],
-              ["agy2", "127.0.0.1:7902", "JP · Tokyo-02", "54 ms", "coral"],
+              ["agy1", "127.0.0.1:7901", "HK · IEPL-01", "38 ms", "coral"],
+              ["agy2", "127.0.0.1:7902", "JP · Tokyo-02", "54 ms", "amber"],
               ["agy3", "127.0.0.1:7903", "SG · Core-01", "71 ms", "rose"],
             ].map(([name, addr, exit, ms, tone]) => (
               <div className="stage-topo-row mono" key={name}>

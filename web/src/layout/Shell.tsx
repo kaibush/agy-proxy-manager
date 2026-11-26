@@ -321,12 +321,12 @@ export function Shell({
     );
 
   const nav = [
-    ["/dashboard", t("总览", "Overview"), Compass, "amber"],
-    ["/nodes", t("代理节点", "Proxy nodes"), Server, "teal"],
-    ["/sources", t("订阅管理", "Subscriptions"), Layers3, "coral"],
-    ["/jobs", t("测试任务", "Tasks"), Activity, "sky"],
-    ["/profiles", t("AGY 账号", "AGY accounts"), Users, "rose"],
-    ["/settings", t("设置", "Settings"), SettingsIcon, "slate"],
+    ["/dashboard", t("总览", "Overview"), Compass],
+    ["/nodes", t("代理节点", "Proxy nodes"), Server],
+    ["/sources", t("订阅管理", "Subscriptions"), Layers3],
+    ["/jobs", t("测试任务", "Tasks"), Activity],
+    ["/profiles", t("AGY 账号", "AGY accounts"), Users],
+    ["/settings", t("设置", "Settings"), SettingsIcon],
   ] as const;
   const currentTitle =
     nav.find(([path]) => location.pathname.startsWith(path))?.[1] || "";
@@ -387,14 +387,9 @@ export function Shell({
           </div>
 
           <nav className="primary-tabs">
-            {nav.map(([path, label, Icon, tone]) => (
+            {nav.map(([path, label, Icon]) => (
               <NavLink key={path} to={path} onClick={() => setMobile(false)}>
-                <span
-                  className={`nav-icon-box tone-${tone}`}
-                  aria-hidden="true"
-                >
-                  <Icon size={14} strokeWidth={2} />
-                </span>
+                <Icon size={16} strokeWidth={1.85} aria-hidden="true" />
                 <span>{label}</span>
                 {path === "/jobs" && activeJobCount > 0 && (
                   <span className="nav-count mono" aria-hidden="true">

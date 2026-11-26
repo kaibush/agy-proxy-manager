@@ -80,7 +80,7 @@ export function ProfileUsage() {
       {!query.isError && (
         <div className="profile-grid">
           {query.data?.map((u, index) => {
-            const tone = ["teal", "coral", "rose", "amber", "sky"][index % 5];
+            const tone = ["coral", "amber", "rose", "sky", "copper"][index % 5];
             const statusTone =
               u.status === "available"
                 ? "good"
