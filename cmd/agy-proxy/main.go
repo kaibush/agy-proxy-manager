@@ -177,7 +177,7 @@ func run() error {
 		return serve(*dir, address)
 	}
 	if len(args) == 0 {
-		fmt.Println("AGY Proxy Manager: --web | start | stop | status | nodes | sources | import | test | probe | best | use | run | configure | install | token | admin-reset | migrate | import-clash")
+		fmt.Println("AGY Proxy Manager: --web | start | stop | status | quota | nodes | sources | import | test | probe | best | use | run | configure | install | token | admin-reset | migrate | import-clash")
 		return nil
 	}
 	command := args[0]
@@ -266,6 +266,54 @@ func run() error {
 		}
 	}
 	switch command {
+	case "quota":
+		flags := flag.NewFlagSet(command, flag.ContinueOnError)
+		profile := flags.String("profile", "", "configured profile name (e.g. agy1)")
+		asJSON := flags.Bool("json", false, "JSON output")
+		if err = flags.Parse(common.NormalizeFlags(args, map[string]bool{"json": true})); err != nil {
+			return err
+		}
+		if *profile == "" && len(flags.Args()) == 1 {
+			*profile = flags.Args()[0]
+		}
+		if *profile == "" {
+			return fmt.Errorf("usage: agy-proxy quota --profile agy1 [--json]")
+		}
+		var row service.ProfileQuota
+		if err = cli.request("POST", "/slots/"+*profile+"/quota", nil, &row); err != nil {
+			return err
+		}
+		if *asJSON {
+			data, _ := json.MarshalIndent(row, "", "  ")
+			fmt.Println(string(data))
+			return nil
+		}
+		fmt.Printf("%s · %s · %s\n刷新已请求，后端实时性未确认；读取于 %s\n", row.Name, row.Email, row.PlanTier, row.CheckedAt.Format(time.RFC3339))
+		w := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
+		fmt.Fprintln(w, "额度组\t剩余\t重置时间")
+		keys := make([]string, 0, len(row.Quota))
+		for key := range row.Quota {
+			keys = append(keys, key)
+		}
+		sort.Strings(keys)
+		for _, key := range keys {
+			bucket := row.Quota[key]
+			remaining := "—"
+			if bucket.RemainingFraction != nil {
+				remaining = fmt.Sprintf("%.2f%%", *bucket.RemainingFraction*100)
+			} else if bucket.RemainingAmount != nil {
+				remaining = fmt.Sprintf("%g", *bucket.RemainingAmount)
+			}
+			if bucket.Disabled {
+				remaining = "不可用"
+			}
+			reset := bucket.ResetTime
+			if strings.HasPrefix(reset, "1970-01-01") || reset == "" {
+				reset = "—"
+			}
+			fmt.Fprintf(w, "%s\t%s\t%s\n", key, remaining, reset)
+		}
+		return w.Flush()
 	case "start":
 		return cli.request("POST", "/proxy/start", nil, nil)
 	case "stop":

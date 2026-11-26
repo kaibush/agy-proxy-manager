@@ -360,3 +360,12 @@ func (a *API) ProfileUsages(c *gin.Context) {
 	}
 	c.JSON(200, rows)
 }
+
+func (a *API) ProfileQuota(c *gin.Context) {
+	row, err := a.Engine.ProfileQuota(c.Request.Context(), c.Param("name"))
+	if err != nil {
+		c.JSON(400, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(200, row)
+}

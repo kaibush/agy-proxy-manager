@@ -198,3 +198,20 @@ magpie plugin add /绝对路径/magpie-plugins/packages/agy-profile-usage
 请求通过 magpie 官方用量上报接口写入，以 agy1/agy2/agy3 为 Agent；在请求页选择“全部”或“上报”来源。三个账号的 HOME 保持独立，旧原生历史会排除，已上报记录沿用原请求 ID 去重。不会发送对话正文或凭据，也不伪造首字耗时及速度。费用仍由 magpie 根据模型估算。
 
 旧 `scripts/sync-agy-magpie-usage.py` 和 systemd unit 仅保留作手动回退方案。本机已停用 `agy-magpie-usage.timer`，不要同时重新启用。插件直接接续原 `/var/lib/agy-magpie-usage/state.json`，无需重灌历史。
+
+### 手动查询账号剩余额度
+
+在 **账号 → 账号剩余额度** 点击对应 Profile 的“查询额度”。不定时查询，不自动消耗生成请求。也可使用：
+
+```sh
+agy-proxy quota --profile agy1
+agy-proxy quota --profile agy2 --json
+```
+
+CLI 通过正在运行的管理器查询；API 为 `POST /api/slots/:name/quota`，沿用管理器认证。显示模型组剩余百分比或数量、重置时间、账号与套餐。未开启的重置窗口（1970 年时间）显示为“—”。
+
+查询需要 Linux、Python 3、系统级 systemd，以及创建临时服务的权限（通常以 root 运行管理器）。AGY 路径应设置为原始程序而非 agyN 包装脚本；Profile 须已登录并有可用代理出口。每次启动独立临时服务，发送 `/usage` 并等待后续状态栏回调；单次查询超时返回错误，不回退到初始缓存。管理器一次只接受一个额度查询，重复请求会提示稍后重试。
+
+状态栏接口没有后端刷新完成确认，因此返回 `freshness: "unconfirmed"`，页面明确显示“已请求刷新，后端实时性未确认”。`checked_at` 是读取时间，不代表后端数据更新时间。额度不变化也可以正常返回，不把数值变化作为刷新成功的证据。
+
+临时服务使用独立 cgroup、自动清理的私有运行目录、35 秒运行上限及整个 cgroup 的停止清理；正常完成或取消时主动停止，管理器异常退出后由 systemd 的运行上限兜底。不会停止已有的 `agy-remote-*` 服务。临时启动 AGY 仍可能更新该 Profile 的正常缓存和日志。

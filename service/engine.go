@@ -16,6 +16,7 @@ type Engine struct {
 	Importer *Importer
 	Jobs     *Jobs
 	Ops      sync.Mutex
+	quotaMu  sync.Mutex
 	Events   *Events
 	Remote   *ProfileRemoteControl
 }

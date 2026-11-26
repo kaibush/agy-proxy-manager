@@ -1,3 +1,4 @@
+import { ProfileQuota } from "./ProfileQuota";
 import { ProfileUsage } from "./ProfileUsage";
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -344,6 +345,7 @@ export function Profiles() {
         </div>
       </PageTitle>
       <ProfileOverview />
+      <ProfileQuota />
       <ProfileUsage />
       <Slots />
     </>
