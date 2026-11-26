@@ -113,8 +113,9 @@ export function Slots() {
                 ? probeFailedIds.has(boundNode.id)
                 : false;
 
+              const tone = ["teal", "coral", "rose", "amber", "sky"][i % 5];
               return (
-                <div key={i} className="slot-row">
+                <div key={i} className={`slot-row slot-tone-${tone}`}>
                   <label className="field">
                     <span className="slot-label-row">
                       <span>{t("名称", "Name")}</span>

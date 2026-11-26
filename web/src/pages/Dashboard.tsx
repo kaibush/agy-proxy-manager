@@ -8,6 +8,8 @@ import {
   Loader2,
   Play,
   Plus,
+  Server,
+  ShieldCheck,
   Square,
   Zap,
 } from "lucide-react";
@@ -180,7 +182,12 @@ export function Dashboard() {
 
         <div className="cockpit-kpis" aria-label={t("关键指标", "Metrics")}>
           <div className="kpi-cell">
-            <span className="kpi-label">{t("全部节点", "Total nodes")}</span>
+            <div className="kpi-label-row">
+              <span className="kpi-label">{t("全部节点", "Total nodes")}</span>
+              <span className="kpi-icon tone-slate" aria-hidden="true">
+                <Server size={13} />
+              </span>
+            </div>
             <strong className="kpi-value mono">{status?.nodes ?? "—"}</strong>
             <span className="kpi-sub">
               {t("已导入节点池", "Imported pool")}
@@ -190,9 +197,14 @@ export function Dashboard() {
           <div className="kpi-cell">
             <div className="kpi-label-row">
               <span className="kpi-label">{t("验证可用", "Verified")}</span>
-              {totalNodes > 0 && (
-                <span className="kpi-pct mono good">{passRatio}%</span>
-              )}
+              <span className="kpi-head-right">
+                {totalNodes > 0 && (
+                  <span className="kpi-pct mono good">{passRatio}%</span>
+                )}
+                <span className="kpi-icon tone-teal" aria-hidden="true">
+                  <ShieldCheck size={13} />
+                </span>
+              </span>
             </div>
             <strong className="kpi-value mono good">
               {status?.verified ?? "—"}
@@ -203,9 +215,14 @@ export function Dashboard() {
           </div>
 
           <div className="kpi-cell">
-            <span className="kpi-label">
-              {t("最低可用延迟", "Lowest latency")}
-            </span>
+            <div className="kpi-label-row">
+              <span className="kpi-label">
+                {t("最低可用延迟", "Lowest latency")}
+              </span>
+              <span className="kpi-icon tone-amber" aria-hidden="true">
+                <Zap size={13} />
+              </span>
+            </div>
             <strong className="kpi-value mono">
               {fastest?.delay_ms ?? "—"}
               {fastest?.delay_ms ? <small>ms</small> : null}
@@ -216,7 +233,14 @@ export function Dashboard() {
           </div>
 
           <div className="kpi-cell">
-            <span className="kpi-label">{t("订阅来源", "Subscriptions")}</span>
+            <div className="kpi-label-row">
+              <span className="kpi-label">
+                {t("订阅来源", "Subscriptions")}
+              </span>
+              <span className="kpi-icon tone-coral" aria-hidden="true">
+                <Layers3 size={13} />
+              </span>
+            </div>
             <strong className="kpi-value mono">{status?.sources ?? "—"}</strong>
             <span className="kpi-sub">
               {t("本机独立存储", "Stored locally")}

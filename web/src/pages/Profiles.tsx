@@ -9,6 +9,12 @@ import { CopyButton, PageTitle, SignalMeter } from "../components/ui";
 import { Slots } from "./Slots";
 import { ProfileRemoteControl } from "./ProfileRemoteControl";
 
+const ACCOUNT_TONES = ["teal", "coral", "rose", "amber", "sky"] as const;
+
+export function accountTone(index: number) {
+  return ACCOUNT_TONES[index % ACCOUNT_TONES.length];
+}
+
 function authMethodLabel(
   method: string | undefined,
   t: (zh: string, en: string) => string,
@@ -64,15 +70,25 @@ export function ProfileOverview() {
         </div>
       ) : (
         <div className="profile-grid">
-          {query.data?.map((p) => {
+          {query.data?.map((p, index) => {
             const remoteRunning = p.remote_control?.state === "running";
             const active = p.sessions + p.daemons > 0 || remoteRunning;
             const observable = p.process_observable || remoteRunning;
             const methodLabel = authMethodLabel(p.auth_method, t);
+            const tone = accountTone(index);
             return (
-              <article className="profile-status-card" key={p.name}>
+              <article
+                className={`profile-status-card card-tone-${tone}`}
+                key={p.name}
+              >
                 <div className="profile-card-head">
                   <div className="profile-title-group">
+                    <span
+                      className={`profile-avatar mono tone-${tone}`}
+                      aria-hidden="true"
+                    >
+                      {p.name.slice(-1).toUpperCase()}
+                    </span>
                     <h3 className="mono">{p.name}</h3>
                     <span className="port-inline mono">
                       <span

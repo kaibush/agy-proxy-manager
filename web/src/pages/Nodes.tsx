@@ -571,7 +571,11 @@ export function Nodes() {
                           {node.subscription}
                         </span>
                         {proto && (
-                          <span className="proto-pill mono">{proto}</span>
+                          <span
+                            className={`proto-pill mono proto-${(node.protocol || "").toLowerCase()}`}
+                          >
+                            {proto}
+                          </span>
                         )}
                       </div>
                     </div>
@@ -735,7 +739,11 @@ export function Nodes() {
                           </button>
                           <div className="node-subline">
                             {proto && (
-                              <span className="proto-pill mono">{proto}</span>
+                              <span
+                                className={`proto-pill mono proto-${(node.protocol || "").toLowerCase()}`}
+                              >
+                                {proto}
+                              </span>
                             )}
                             <code className="mono">{node.id}</code>
                           </div>

@@ -79,7 +79,8 @@ export function ProfileUsage() {
 
       {!query.isError && (
         <div className="profile-grid">
-          {query.data?.map((u) => {
+          {query.data?.map((u, index) => {
+            const tone = ["teal", "coral", "rose", "amber", "sky"][index % 5];
             const statusTone =
               u.status === "available"
                 ? "good"
@@ -87,7 +88,10 @@ export function ProfileUsage() {
                   ? "live"
                   : "neutral";
             return (
-              <article className="profile-status-card" key={u.name}>
+              <article
+                className={`profile-status-card card-tone-${tone}`}
+                key={u.name}
+              >
                 <div className="profile-card-head">
                   <div className="profile-usage-title">
                     <h3 className="mono">{u.name}</h3>
