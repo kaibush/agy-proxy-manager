@@ -75,6 +75,7 @@ test('switches agy2 only from a node row and submits verification jobs for both 
 test('shows per-profile local token counters and distinguishes missing usage',async({page})=>{
  await page.route('**/api/slots/usage',route=>route.fulfill({json:[{name:'agy1',status:'partial',input:12345,output:678,cache_read:9000,cache_write:0,thinking:50,files:10,records:12,measured:11,missing:1,errors:0,duplicates:0,checked_at:'2026-11-25T08:00:00Z'},{name:'agy2',status:'unavailable',files:0,records:0,measured:0,missing:0,errors:0,duplicates:0,checked_at:'2026-11-25T08:00:00Z'}]}));
  await page.getByRole('link',{name:'AGY 账号',exact:true}).click();
+ await page.getByRole('tab',{name:/Token 用量/}).click();
  const usage=page.locator('section').filter({has:page.getByRole('heading',{name:'Token 用量 · 本机历史',exact:true})});
  await expect(usage.getByText('12,345',{exact:true})).toBeVisible();
  await expect(usage.getByText('9,000 / 0',{exact:true})).toBeVisible();
@@ -100,6 +101,7 @@ test('shows logged-in account email and auth method across profile views without
  await expect(page.getByText('未登录',{exact:true})).toBeVisible();
 
  await page.getByRole('link',{name:'AGY 账号',exact:true}).click();
+ await page.getByRole('tab',{name:/Token 用量/}).click();
  const usage=page.locator('section').filter({has:page.getByRole('heading',{name:'Token 用量 · 本机历史',exact:true})});
  await expect(usage.getByText('alice.long.account@example.com',{exact:true})).toBeVisible();
 
@@ -274,4 +276,54 @@ test('subscriptions support viewing current YAML config and editing source setti
   exclude_pattern:'Expire|Traffic',
   refresh:false,
  });
+});
+
+test('AGY accounts page switches tabs cleanly and preserves queried model quota across tab switches',async({page})=>{
+ const queried: string[]=[];
+ await page.route('**/api/slots/*/quota',async route=>{
+  const name=new URL(route.request().url()).pathname.split('/')[3];
+  queried.push(name);
+  await route.fulfill({json:{
+   name,
+   email:'alice@example.com',
+   plan_tier:'pro',
+   checked_at:'2026-11-26T03:45:00Z',
+   freshness:'unconfirmed',
+   quota:{
+    'gemini-3-pro':{remaining_fraction:0.85,reset_time:'2026-11-26T08:00:00Z',reset_in_seconds:7200},
+    'claude-sonnet':{remaining_fraction:0.15,reset_time:'2026-11-26T06:00:00Z',reset_in_seconds:1800},
+   },
+  }});
+ });
+
+ await page.getByRole('link',{name:'AGY 账号',exact:true}).click();
+ await expect(page.getByRole('tab',{name:/账号与服务/})).toHaveAttribute('aria-selected','true');
+ await expect(page.locator('#profiles-overview')).toBeVisible();
+ await expect(page.locator('#profiles-quota')).toHaveCount(0);
+
+ // Switch to Quota tab and query agy1
+ await page.getByRole('tab',{name:/剩余额度/}).click();
+ await expect(page.locator('#profiles-quota')).toBeVisible();
+ await page.getByRole('button',{name:'查询额度',exact:true}).click();
+ await expect.poll(()=>queried).toEqual(['agy1']);
+ await expect(page.getByText('85%',{exact:true})).toBeVisible();
+ await expect(page.getByText('15%',{exact:true})).toBeVisible();
+ await expect(page.getByText('pro',{exact:true})).toBeVisible();
+
+ // Switch away to Endpoints tab and back to Quota tab: cached result remains visible
+ await page.getByRole('tab',{name:/端口分配/}).click();
+ await expect(page.locator('#profiles-slots')).toBeVisible();
+ await page.getByRole('tab',{name:/剩余额度/}).click();
+ await expect(page.getByText('85%',{exact:true})).toBeVisible();
+
+ // Settings page also switches cleanly across tabs while keeping form edits
+ await page.getByRole('link',{name:'设置',exact:true}).click();
+ await expect(page.getByRole('tab',{name:/多账号出口/})).toHaveAttribute('aria-selected','true');
+ await page.getByRole('tab',{name:/运行环境/}).click();
+ await expect(page.getByLabel('默认模型 ID')).toHaveValue('fixture');
+ await page.getByLabel('默认模型 ID').fill('gemini-3-pro');
+ await page.getByRole('tab',{name:/代理入口/}).click();
+ await expect(page.getByLabel('代理端口')).toHaveValue('7900');
+ await page.getByRole('tab',{name:/运行环境/}).click();
+ await expect(page.getByLabel('默认模型 ID')).toHaveValue('gemini-3-pro');
 });

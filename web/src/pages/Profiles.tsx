@@ -2,8 +2,16 @@ import { ProfileQuota } from "./ProfileQuota";
 import { ProfileUsage } from "./ProfileUsage";
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { NavLink, useLocation } from "react-router-dom";
-import { AlertTriangle, ArrowUpRight, Loader2 } from "lucide-react";
+import { NavLink, useLocation, useSearchParams } from "react-router-dom";
+import {
+  AlertTriangle,
+  ArrowUpRight,
+  BarChart3,
+  Gauge,
+  Loader2,
+  SlidersHorizontal,
+  Users,
+} from "lucide-react";
 import { api, type ProfileStatus } from "../api";
 import { useApp } from "../context";
 import { CopyButton, PageTitle, SignalMeter } from "../components/ui";
@@ -304,50 +312,119 @@ export function ProfileOverview() {
   );
 }
 
+type ProfileTab = "overview" | "quota" | "usage" | "slots";
+
+const VALID_TABS: readonly ProfileTab[] = [
+  "overview",
+  "quota",
+  "usage",
+  "slots",
+];
+
 export function Profiles() {
   const { t } = useApp();
-  const scrollTo = (id: string) => {
-    document
-      .getElementById(id)
-      ?.scrollIntoView({ behavior: "smooth", block: "start" });
-  };
+  const [searchParams, setSearchParams] = useSearchParams();
+  const statusQuery = useQuery({
+    queryKey: ["profile-status"],
+    queryFn: () => api<ProfileStatus[]>("/slots/status"),
+    staleTime: 5000,
+  });
+
+  const rawTab = searchParams.get("tab") as ProfileTab | null;
+  const activeTab: ProfileTab =
+    rawTab && VALID_TABS.includes(rawTab) ? rawTab : "overview";
+
+  const profileCount = statusQuery.data?.length ?? 0;
+
+  function selectTab(next: ProfileTab) {
+    if (next === "overview") {
+      setSearchParams({}, { replace: true });
+    } else {
+      setSearchParams({ tab: next }, { replace: true });
+    }
+  }
+
+  const tabs: Array<{
+    key: ProfileTab;
+    label: string;
+    icon: typeof Users;
+    count?: number;
+  }> = [
+    {
+      key: "overview",
+      label: t("账号与服务", "Accounts & Services"),
+      icon: Users,
+      count: profileCount > 0 ? profileCount : undefined,
+    },
+    {
+      key: "quota",
+      label: t("剩余额度", "Quota"),
+      icon: Gauge,
+    },
+    {
+      key: "usage",
+      label: t("Token 用量", "Token usage"),
+      icon: BarChart3,
+    },
+    {
+      key: "slots",
+      label: t("端口分配", "Endpoints"),
+      icon: SlidersHorizontal,
+      count: profileCount > 0 ? profileCount : undefined,
+    },
+  ];
+
   return (
     <>
       <PageTitle
         title={t("AGY 账号", "AGY accounts")}
         description={t(
-          "管理各账号远程控制服务，查看代理出口、进程状态与本机 Token 统计。",
-          "Manage Remote Control services and inspect account exits, runtime status, and local token counters.",
+          "管理各账号远程控制服务、手动查询模型剩余额度、查看本机 Token 统计与多账号独立端口。",
+          "Manage Remote Control services, query remaining model quota, inspect local token usage, and bind account endpoints.",
         )}
-      >
-        <div className="anchor-pills" role="navigation">
-          <button
-            type="button"
-            className="anchor-pill"
-            onClick={() => scrollTo("profiles-overview")}
-          >
-            {t("账号与服务", "Accounts")}
-          </button>
-          <button
-            type="button"
-            className="anchor-pill"
-            onClick={() => scrollTo("profiles-usage")}
-          >
-            {t("Token 用量", "Usage")}
-          </button>
-          <button
-            type="button"
-            className="anchor-pill"
-            onClick={() => scrollTo("profiles-slots")}
-          >
-            {t("端口分配", "Endpoints")}
-          </button>
+      />
+
+      <div className="profiles-tabbar-wrap">
+        <div
+          className="tab-pills profiles-tabbar"
+          role="tablist"
+          aria-label={t("AGY 账号功能模块", "AGY account sections")}
+        >
+          {tabs.map(({ key, label, icon: Icon, count }) => {
+            const selected = activeTab === key;
+            return (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                id={`profiles-tab-${key}`}
+                aria-selected={selected}
+                aria-controls={`profiles-panel-${key}`}
+                className={selected ? "active" : ""}
+                onClick={() => selectTab(key)}
+              >
+                <Icon size={14} strokeWidth={1.75} aria-hidden="true" />
+                <span>{label}</span>
+                {count !== undefined && (
+                  <span className="tab-count tabular">{count}</span>
+                )}
+              </button>
+            );
+          })}
         </div>
-      </PageTitle>
-      <ProfileOverview />
-      <ProfileQuota />
-      <ProfileUsage />
-      <Slots />
+      </div>
+
+      <div
+        role="tabpanel"
+        id={`profiles-panel-${activeTab}`}
+        aria-labelledby={`profiles-tab-${activeTab}`}
+        className="profiles-tabpanel"
+      >
+        {activeTab === "overview" && <ProfileOverview />}
+        {activeTab === "quota" && <ProfileQuota />}
+        {activeTab === "usage" && <ProfileUsage />}
+        {activeTab === "slots" && <Slots />}
+      </div>
     </>
   );
 }

@@ -1708,6 +1708,236 @@ pre {
   color: var(--ink-muted);
 }
 
+/* Profiles Tab Bar & Account Quota Cards (new-api style) */
+
+.profiles-tabbar-wrap {
+  margin-bottom: 18px;
+  display: flex;
+  align-items: center;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.profiles-tabbar-wrap::-webkit-scrollbar {
+  display: none;
+}
+
+.profiles-tabbar {
+  flex-shrink: 0;
+}
+
+.profiles-tabbar button {
+  padding: 6px 14px;
+  white-space: nowrap;
+}
+
+.profiles-tabbar button svg {
+  color: var(--ink-muted);
+}
+
+.profiles-tabbar button.active {
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+  color: var(--primary-fg);
+}
+
+.profiles-tabbar button.active svg {
+  color: var(--primary-fg);
+}
+
+.profiles-tabpanel {
+  min-width: 0;
+}
+
+.quota-section-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.quota-identity-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  padding: 10px 0 12px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.quota-email {
+  font-size: 12px;
+  color: var(--ink-secondary);
+  overflow-wrap: anywhere;
+}
+
+.quota-email-muted {
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+.quota-tags {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.quota-tier-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--primary-soft);
+  border: 1px solid var(--primary-border);
+  color: var(--primary-fg);
+  font-size: 10.5px;
+  font-weight: 500;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.quota-loading-box {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--primary-soft);
+  border: 1px solid var(--primary-border);
+  color: var(--primary-fg);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.quota-error {
+  margin-top: 12px;
+}
+
+.quota-empty-box {
+  margin-top: 12px;
+  padding: 20px 14px;
+  border-radius: var(--radius-lg);
+  border: 1px dashed var(--border-strong);
+  background: var(--surface-subtle);
+  color: var(--ink-muted);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.quota-bucket-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 0;
+}
+
+.quota-bucket-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.quota-bucket-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.quota-bucket-name {
+  font-size: 12.5px;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.quota-bucket-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.quota-reset-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  color: var(--ink-muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.quota-bucket-val {
+  font-size: 12.5px;
+  font-weight: 500;
+  min-width: 44px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.quota-bucket-val.tone-good {
+  color: var(--good);
+}
+
+.quota-bucket-val.tone-warn {
+  color: var(--warn);
+}
+
+.quota-bucket-val.tone-danger {
+  color: var(--danger);
+}
+
+.quota-bucket-val.tone-neutral {
+  color: var(--ink-muted);
+}
+
+.quota-bar-track {
+  width: 100%;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-subtle);
+  overflow: hidden;
+}
+
+.quota-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-pill);
+  transition: width 0.25s var(--ease);
+}
+
+.quota-bar-fill.tone-good {
+  background: var(--good);
+}
+
+.quota-bar-fill.tone-warn {
+  background: var(--tone-amber-bar);
+}
+
+.quota-bar-fill.tone-danger {
+  background: var(--danger);
+}
+
+.quota-bar-fill.tone-neutral {
+  background: var(--border-strong);
+}
+
 .card-meta-foot {
   margin-top: auto;
   padding-top: 10px;
