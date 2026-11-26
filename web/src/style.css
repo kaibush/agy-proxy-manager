@@ -9,8 +9,8 @@
 :root {
   color-scheme: light;
   --font-sans:
-    "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC",
-    "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif;
+    "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+    "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", sans-serif;
   --font-mono:
     "JetBrains Mono", "SF Mono", "Cascadia Mono", ui-monospace, Menlo, Consolas,
     monospace;
@@ -179,12 +179,17 @@ body {
   background: var(--bg);
   color: var(--ink);
   font-family: var(--font-sans);
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 400;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
+}
+
+strong,
+b {
+  font-weight: 500;
 }
 
 h1,
@@ -240,6 +245,11 @@ textarea:focus-visible {
 code,
 pre {
   font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular {
+  font-family: var(--font-sans);
   font-variant-numeric: tabular-nums;
 }
 
@@ -427,7 +437,7 @@ pre {
 .button.full {
   width: 100%;
   min-height: 40px;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .icon-button {
@@ -642,9 +652,10 @@ pre {
 }
 
 .ratio-pill {
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--good);
 }
 
@@ -806,9 +817,9 @@ pre {
 }
 
 .brand-link strong {
-  font-size: 15px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
 }
 
 .version-tag {
@@ -900,11 +911,11 @@ pre {
   display: flex;
   align-items: center;
   gap: 10px;
-  height: 38px;
+  height: 36px;
   padding: 0 12px;
   border-radius: 10px;
-  font-size: 13.5px;
-  font-weight: 500;
+  font-size: 13px;
+  font-weight: 400;
   color: var(--ink-secondary);
   transition:
     background 0.14s var(--ease),
@@ -925,7 +936,7 @@ pre {
 .primary-tabs a.active {
   background: var(--primary-soft);
   color: var(--primary-fg);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .primary-tabs a.active svg {
@@ -994,15 +1005,15 @@ pre {
 }
 
 .page-header h1 {
-  font-size: 21px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  line-height: 1.25;
+  font-size: 18px;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+  line-height: 1.3;
 }
 
 .page-header p {
-  margin-top: 4px;
-  font-size: 13px;
+  margin-top: 3px;
+  font-size: 12.5px;
   color: var(--ink-muted);
 }
 
@@ -1112,8 +1123,8 @@ pre {
 }
 
 .airy-banner-title-row h2 {
-  font-size: 16px;
-  font-weight: 600;
+  font-size: 14.5px;
+  font-weight: 500;
   letter-spacing: -0.01em;
 }
 
@@ -1195,8 +1206,8 @@ pre {
 }
 
 .stat-card-label {
-  font-size: 12.5px;
-  font-weight: 500;
+  font-size: 12px;
+  font-weight: 400;
   color: var(--ink-secondary);
 }
 
@@ -1211,10 +1222,12 @@ pre {
 }
 
 .stat-card-val {
-  font-size: 24px;
-  font-weight: 700;
-  letter-spacing: -0.025em;
-  line-height: 1.2;
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
   color: var(--ink);
 }
 
@@ -1269,8 +1282,8 @@ pre {
 }
 
 .panel-head h2 {
-  font-size: 14.5px;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 500;
 }
 
 .panel-head p {
@@ -1342,8 +1355,8 @@ pre {
 
 .ledger-node strong {
   display: block;
-  font-size: 13.5px;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 500;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1360,8 +1373,8 @@ pre {
 }
 
 .delay-readout {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 12.5px;
+  font-weight: 500;
   white-space: nowrap;
 }
 
@@ -1398,8 +1411,8 @@ pre {
 
 .feed-compact-main strong {
   display: block;
-  font-size: 13.5px;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 500;
 }
 
 .feed-compact-main small {
@@ -1439,8 +1452,8 @@ pre {
 }
 
 .section-bar h2 {
-  font-size: 15.5px;
-  font-weight: 600;
+  font-size: 14.5px;
+  font-weight: 500;
 }
 
 .section-bar p {
@@ -1466,9 +1479,17 @@ pre {
 
 .footnote-line {
   margin-top: 10px;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
   font-size: 12px;
   color: var(--ink-muted);
   line-height: 1.5;
+}
+
+.footnote-line svg {
+  flex-shrink: 0;
+  margin-top: 2px;
 }
 
 .profile-grid {
@@ -1561,14 +1582,14 @@ pre {
 }
 
 .profile-avatar {
-  width: 26px;
-  height: 26px;
-  border-radius: 9px;
+  width: 24px;
+  height: 24px;
+  border-radius: 8px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 12px;
-  font-weight: 700;
+  font-size: 11.5px;
+  font-weight: 600;
   flex-shrink: 0;
 }
 
@@ -1585,12 +1606,12 @@ pre {
 .profile-title-group {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
 }
 
 .profile-card-head h3 {
-  font-size: 15px;
-  font-weight: 700;
+  font-size: 14px;
+  font-weight: 600;
 }
 
 .port-inline {
@@ -1618,7 +1639,7 @@ pre {
   gap: 14px;
   padding: 8px 0;
   border-bottom: 1px solid var(--border-subtle);
-  font-size: 13px;
+  font-size: 12.5px;
 }
 
 .kv-row:last-child {
@@ -1639,7 +1660,7 @@ pre {
 }
 
 .kv-row dd.kv-strong {
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .account-identity {
@@ -1677,8 +1698,8 @@ pre {
 }
 
 .kv-list.tabular .kv-row dd {
-  font-size: 13.5px;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 500;
 }
 
 .usage-empty-dash {
@@ -1736,7 +1757,7 @@ pre {
 
 .profile-remote-head h4 {
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .profile-remote-control .field input {
@@ -1818,8 +1839,8 @@ pre {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 12.5px;
+  font-weight: 500;
   white-space: nowrap;
 }
 
@@ -2068,7 +2089,7 @@ pre {
   background: var(--primary-soft);
   border-color: var(--primary-border);
   color: var(--primary-fg);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .region-chip.is-active span {
@@ -2088,7 +2109,7 @@ pre {
 
 .bulk-count {
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--primary-fg);
 }
 
@@ -2217,8 +2238,8 @@ pre {
   background: transparent;
   padding: 0;
   text-align: left;
-  font-size: 13.5px;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 500;
   color: var(--ink);
   width: fit-content;
   max-width: 360px;
@@ -2468,7 +2489,7 @@ pre {
 .account-picker-pill.is-checked {
   background: var(--primary-soft);
   border-color: var(--primary-border);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .account-picker-pill.is-disabled {
@@ -2525,8 +2546,8 @@ pre {
 }
 
 .source-card-body h2 {
-  font-size: 16px;
-  font-weight: 600;
+  font-size: 14.5px;
+  font-weight: 500;
   word-break: break-word;
 }
 
@@ -2540,7 +2561,7 @@ pre {
 }
 
 .source-metrics {
-  margin-top: 16px;
+  margin-top: 14px;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
@@ -2555,8 +2576,12 @@ pre {
 .source-metrics strong {
   display: block;
   margin-top: 2px;
-  font-size: 22px;
-  font-weight: 700;
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
 }
 
 .source-card-foot {
@@ -2612,8 +2637,8 @@ pre {
 }
 
 .add-source-slot strong {
-  font-size: 14px;
-  font-weight: 600;
+  font-size: 13.5px;
+  font-weight: 500;
 }
 
 .add-source-slot > span:last-child {
@@ -2677,7 +2702,7 @@ pre {
 .tab-pills button.active {
   background: var(--surface);
   color: var(--ink);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .tab-pills button.active .tab-count {
@@ -2831,7 +2856,7 @@ pre {
   background: var(--primary-soft);
   border-color: var(--primary-border);
   color: var(--primary-fg);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .mini-filter span {
@@ -3024,13 +3049,13 @@ pre {
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  font-size: 15px;
-  font-weight: 700;
+  font-size: 14px;
+  font-weight: 600;
 }
 
 .stage-tag {
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 500;
   padding: 3px 10px;
   background: var(--primary-soft);
   color: var(--primary-fg);
@@ -3042,10 +3067,10 @@ pre {
 }
 
 .stage-hero h2 {
-  font-size: 32px;
-  font-weight: 700;
-  letter-spacing: -0.03em;
-  line-height: 1.24;
+  font-size: 26px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
   white-space: pre-line;
 }
 
@@ -3165,8 +3190,8 @@ pre {
 
 .stage-specs strong {
   display: block;
-  font-size: 15px;
-  font-weight: 700;
+  font-size: 14px;
+  font-weight: 600;
 }
 
 .stage-specs span {
@@ -3200,14 +3225,14 @@ pre {
 }
 
 .login-card h1 {
-  font-size: 24px;
-  font-weight: 700;
-  letter-spacing: -0.025em;
+  font-size: 20px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
 }
 
 .login-desc {
-  margin-top: 8px;
-  font-size: 14px;
+  margin-top: 6px;
+  font-size: 13px;
   color: var(--ink-secondary);
   line-height: 1.55;
 }
@@ -3269,13 +3294,13 @@ pre {
 }
 
 .config-aside h2 {
-  font-size: 15px;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 500;
 }
 
 .config-aside p {
   margin-top: 4px;
-  font-size: 13px;
+  font-size: 12.5px;
   line-height: 1.55;
   color: var(--ink-secondary);
 }
@@ -3405,7 +3430,7 @@ pre {
 .palette-group-title {
   padding: 4px 10px 6px;
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--ink-muted);
 }
 
@@ -3418,8 +3443,8 @@ pre {
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 13.5px;
-  font-weight: 500;
+  font-size: 13px;
+  font-weight: 400;
   color: var(--ink);
   text-align: left;
 }
@@ -3469,8 +3494,8 @@ pre {
 }
 
 .palette-node-copy strong {
-  font-size: 13.5px;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 500;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -3513,7 +3538,7 @@ pre {
 .segmented-control button.active {
   background: var(--surface);
   color: var(--ink);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .file-drop {
@@ -3695,12 +3720,12 @@ pre {
 }
 
 .empty-state h3 {
-  font-size: 14.5px;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 500;
 }
 
 .empty-state p {
-  font-size: 13px;
+  font-size: 12.5px;
   color: var(--ink-muted);
   max-width: 340px;
 }
@@ -3937,7 +3962,7 @@ pre {
 
   .mobile-tab-item.is-active {
     color: var(--primary-fg);
-    font-weight: 600;
+    font-weight: 500;
   }
 
   .mobile-tab-icon {
@@ -4057,7 +4082,7 @@ pre {
   }
 
   .stat-card-val {
-    font-size: 21px;
+    font-size: 18px;
   }
 
   .ledger-row {

@@ -23,7 +23,9 @@ export function Stats() {
             <Server size={15} />
           </span>
         </div>
-        <strong className="stat-card-val mono">{status?.nodes ?? "—"}</strong>
+        <strong className="stat-card-val tabular">
+          {status?.nodes ?? "—"}
+        </strong>
         <span className="stat-card-sub">
           {t("已导入节点池", "Imported pool")}
         </span>
@@ -36,7 +38,7 @@ export function Stats() {
             <ShieldCheck size={15} />
           </span>
         </div>
-        <strong className="stat-card-val mono">
+        <strong className="stat-card-val tabular">
           {status?.verified ?? "—"}
         </strong>
         <span className="stat-card-sub">
@@ -55,7 +57,7 @@ export function Stats() {
             <Zap size={15} />
           </span>
         </div>
-        <strong className="stat-card-val mono">
+        <strong className="stat-card-val tabular">
           {fastest?.delay_ms ? `${fastest.delay_ms} ms` : "—"}
         </strong>
         <span className="stat-card-sub" title={fastest?.name}>
@@ -72,7 +74,9 @@ export function Stats() {
             <Layers3 size={15} />
           </span>
         </div>
-        <strong className="stat-card-val mono">{status?.sources ?? "—"}</strong>
+        <strong className="stat-card-val tabular">
+          {status?.sources ?? "—"}
+        </strong>
         <span className="stat-card-sub">
           {t("本机独立保存", "Stored locally")}
         </span>

@@ -63,13 +63,13 @@ export function Sources() {
                     <span className="source-metric-label">
                       {t("节点总数", "Total nodes")}
                     </span>
-                    <strong className="mono">{source.count}</strong>
+                    <strong className="tabular">{source.count}</strong>
                   </div>
                   <div>
                     <span className="source-metric-label">
                       {t("验证可用", "Verified")}
                     </span>
-                    <strong className="mono good">{available}</strong>
+                    <strong className="tabular good">{available}</strong>
                   </div>
                 </div>
 
@@ -163,14 +163,13 @@ export function Sources() {
       </div>
 
       <p className="footnote-line">
-        <ShieldCheck
-          size={13}
-          style={{ verticalAlign: "-2px", marginRight: 5 }}
-        />
-        {t(
-          "订阅链接仅保存在本机，不会回显到界面或打包进产物；更新订阅时未改动节点保留既有验证结果。",
-          "Subscription URLs stay strictly local; unchanged nodes preserve previous verification results.",
-        )}
+        <ShieldCheck size={13} aria-hidden="true" />
+        <span>
+          {t(
+            "订阅链接仅保存在本机，不会回显到界面或打包进产物；更新订阅时未改动节点保留既有验证结果。",
+            "Subscription URLs stay strictly local; unchanged nodes preserve previous verification results.",
+          )}
+        </span>
       </p>
     </>
   );
