@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"time"
@@ -105,5 +106,34 @@ func (e *Engine) ProfileQuota(ctx context.Context, name string) (ProfileQuota, e
 	result.Name = name
 	result.CheckedAt = time.Now().UTC()
 	result.Freshness = "unconfirmed"
+
+	saved, err := json.Marshal(result)
+	if err != nil {
+		return result, err
+	}
+	if err = e.Store.SaveQuotaSnapshot(name, string(saved)); err != nil {
+		return result, fmt.Errorf("额度已读取，但保存失败：%w", err)
+	}
 	return result, nil
+}
+
+// SavedProfileQuota never starts AGY or requests a backend refresh.
+func (e *Engine) SavedProfileQuota(name string) (*ProfileQuota, error) {
+	_, home, err := e.Remote.profile(name)
+	if err != nil {
+		return nil, err
+	}
+	data, err := e.Store.QuotaSnapshot(name)
+	if err != nil || data == "" {
+		return nil, err
+	}
+	var result ProfileQuota
+	if err = json.Unmarshal([]byte(data), &result); err != nil {
+		return nil, err
+	}
+	credential, email, _ := readProfileAccount(filepath.Join(home, ".gemini/antigravity-cli/antigravity-oauth-token"))
+	if credential != "present" || (email != "" && result.Email != "" && !strings.EqualFold(email, result.Email)) {
+		return nil, nil
+	}
+	return &result, nil
 }

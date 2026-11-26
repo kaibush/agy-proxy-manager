@@ -39,7 +39,7 @@ func Open(dir string) (*Store, error) {
 			return nil, err
 		}
 	}
-	if err = db.AutoMigrate(&Administrator{}, &Setting{}, &Source{}, &Node{}, &Job{}, &Verification{}); err != nil {
+	if err = db.AutoMigrate(&Administrator{}, &Setting{}, &Source{}, &Node{}, &Job{}, &Verification{}, &QuotaSnapshot{}); err != nil {
 		return nil, err
 	}
 	_ = os.Chmod(filepath.Join(abs, "manager.sqlite3"), 0600)

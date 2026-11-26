@@ -369,3 +369,12 @@ func (a *API) ProfileQuota(c *gin.Context) {
 	}
 	c.JSON(200, row)
 }
+
+func (a *API) SavedProfileQuota(c *gin.Context) {
+	row, err := a.Engine.SavedProfileQuota(c.Param("name"))
+	if err != nil {
+		c.JSON(400, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(200, row)
+}

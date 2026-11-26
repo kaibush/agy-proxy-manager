@@ -85,11 +85,13 @@ function QuotaCard({
   onQuery: (name: string) => Promise<void>;
 }) {
   const { t, lang } = useApp();
-  const cachedQuery = useQuery<ProfileQuotaResult | undefined>({
+  const cachedQuery = useQuery<ProfileQuotaResult | null>({
     queryKey: ["profile-quota", profile.name],
-    queryFn: () => Promise.resolve(undefined),
-    enabled: false,
-    staleTime: Number.POSITIVE_INFINITY,
+    queryFn: () =>
+      api<ProfileQuotaResult | null>(
+        `/slots/${encodeURIComponent(profile.name)}/quota`,
+      ),
+    staleTime: 30000,
   });
 
   const result = cachedQuery.data;
@@ -183,9 +185,22 @@ function QuotaCard({
         </div>
       )}
 
+      {cachedQuery.isError && (
+        <div className="inline-error quota-error" role="alert">
+          {cachedQuery.error.message}
+        </div>
+      )}
+
       {error && (
         <div className="inline-error quota-error" role="alert">
           {error}
+          {result && (
+            <span>
+              {" "}
+              ·{" "}
+              {t("保留上次成功查询结果", "Previous successful result retained")}
+            </span>
+          )}
         </div>
       )}
 
@@ -202,7 +217,14 @@ function QuotaCard({
                 Boolean(bucket.reset_time) &&
                 !bucket.reset_time!.startsWith("1970-01-01");
               const countdown = formatResetCountdown(
-                bucket.reset_in_seconds,
+                hasValidReset
+                  ? Math.max(
+                      0,
+                      Math.floor(
+                        (Date.parse(bucket.reset_time!) - Date.now()) / 1000,
+                      ),
+                    )
+                  : undefined,
                 t,
               );
               const exactReset = hasValidReset
@@ -253,8 +275,8 @@ function QuotaCard({
           <div className="card-meta-foot">
             <span>
               {t(
-                "已请求刷新，后端实时性未确认",
-                "Refresh requested; backend freshness unconfirmed",
+                "上次成功查询 · 后端实时性未确认",
+                "Last successful query; backend freshness unconfirmed",
               )}
             </span>
             <small className="mono">{timeLabel(result.checked_at, lang)}</small>
@@ -422,8 +444,8 @@ export function ProfileQuota() {
 
       <p className="footnote-line">
         {t(
-          "需要 Linux、Python 3 与系统级 systemd 以安全隔离并清理临时进程；已查询的结果在当前页面切换选项卡时自动保留。",
-          "Requires Linux, Python 3 and system systemd for cgroup isolation. Queried results remain cached while switching tabs.",
+          "查询结果保存在数据库，刷新页面后仍保留；仅手动查询会更新额度。查询需要 Linux、Python 3 与系统级 systemd。",
+          "Results are saved in the database and survive page refreshes. Only manual queries update quota. Requires Linux, Python 3 and system systemd.",
         )}
       </p>
     </section>
