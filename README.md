@@ -4,6 +4,18 @@ A standalone proxy manager for Antigravity CLI: Go backend, embedded React dashb
 
 [中文说明](docs/README.zh-CN.md) · [Architecture](docs/architecture.md) · [Docker deployment](docs/docker.md) · [Contributing](CONTRIBUTING.md)
 
+## Screenshots
+
+All screenshots below are rendered with synthetic demo data (no real accounts, subscriptions, or host data).
+
+| Workspace Overview | Proxy Nodes & Per-Account Exits |
+| --- | --- |
+| ![Workspace overview](docs/screenshots/dashboard.png) | ![Proxy nodes](docs/screenshots/nodes.png) |
+
+| AGY Accounts & Remote Control | Remaining Model Quota |
+| --- | --- |
+| ![AGY accounts and remote control](docs/screenshots/profiles.png) | ![Remaining model quota](docs/screenshots/quota.png) |
+
 ## Features
 
 - Import subscriptions, Clash YAML/provider files, Base64 lists, and SS/VMess/VLESS/Trojan/Hysteria2 URIs. Update and delete sources through the dashboard.
