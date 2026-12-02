@@ -280,10 +280,15 @@ test('subscriptions support viewing current YAML config and editing source setti
 
 test('AGY accounts page switches tabs cleanly and preserves queried model quota across tab switches',async({page})=>{
  const queried: string[]=[];
+ const saved: Record<string,unknown>={};
  await page.route('**/api/slots/*/quota',async route=>{
   const name=new URL(route.request().url()).pathname.split('/')[3];
+  if(route.request().method()==='GET'){
+   await route.fulfill({json:saved[name]??null});
+   return;
+  }
   queried.push(name);
-  await route.fulfill({json:{
+  const payload={
    name,
    email:'alice@example.com',
    plan_tier:'pro',
@@ -293,7 +298,9 @@ test('AGY accounts page switches tabs cleanly and preserves queried model quota 
     'gemini-3-pro':{remaining_fraction:0.85,reset_time:'2026-11-26T08:00:00Z',reset_in_seconds:7200},
     'claude-sonnet':{remaining_fraction:0.15,reset_time:'2026-11-26T06:00:00Z',reset_in_seconds:1800},
    },
-  }});
+  };
+  saved[name]=payload;
+  await route.fulfill({json:payload});
  });
 
  await page.getByRole('link',{name:'AGY 账号',exact:true}).click();
@@ -309,6 +316,7 @@ test('AGY accounts page switches tabs cleanly and preserves queried model quota 
  await expect(page.getByText('85%',{exact:true})).toBeVisible();
  await expect(page.getByText('15%',{exact:true})).toBeVisible();
  await expect(page.getByText('pro',{exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'重新查询',exact:true})).toBeVisible();
 
  // Switch away to Endpoints tab and back to Quota tab: cached result remains visible
  await page.getByRole('tab',{name:/端口分配/}).click();
