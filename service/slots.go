@@ -42,7 +42,12 @@ func (c *Core) restoreSlots() error {
 	return nil
 }
 func (c *Core) selectSlot(name, node string) error {
-	return c.Request(context.Background(), "/proxies/"+url.PathEscape(slotGroup(name)), "PUT", map[string]string{"name": node}, nil)
+	group := slotGroup(name)
+	if err := c.Request(context.Background(), "/proxies/"+url.PathEscape(group), "PUT", map[string]string{"name": node}, nil); err != nil {
+		return err
+	}
+	c.closeGroupConnections(group, node)
+	return nil
 }
 
 // SetSlots uses controller selection for node-only changes; listener edits reload configuration.

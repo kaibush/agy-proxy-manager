@@ -67,7 +67,9 @@ func fetch(ctx context.Context, address string) (string, error) {
 		return "", fmt.Errorf("invalid subscription URL")
 	}
 	req.Header.Set("User-Agent", "clash.meta/agy-proxy-manager")
-	client := &http.Client{Timeout: 25 * time.Second, Transport: &http.Transport{Proxy: nil}}
+	transport := &http.Transport{Proxy: nil}
+	defer transport.CloseIdleConnections()
+	client := &http.Client{Timeout: 25 * time.Second, Transport: transport}
 	response, err := client.Do(req)
 	if err != nil {
 		return "", fmt.Errorf("subscription download failed; check its URL and network")

@@ -3,12 +3,16 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
+	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/kaibush/agy-proxy-manager/model"
@@ -45,6 +49,7 @@ func TestSlotIsolationAndHotSwitch(t *testing.T) {
 		t.Fatal("verification workers must not bind account ports")
 	}
 	selections := map[string]string{}
+	closed := []string{}
 	reloads := 0
 	rejectNode := ""
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -54,6 +59,22 @@ func TestSlotIsolationAndHotSwitch(t *testing.T) {
 		}
 		if r.URL.Path == "/configs" {
 			reloads++
+			w.WriteHeader(204)
+			return
+		}
+		if r.URL.Path == "/connections" && r.Method == http.MethodGet {
+			json.NewEncoder(w).Encode(map[string]any{
+				"connections": []map[string]any{
+					{"id": "agy2-old", "chains": []string{nodes[1].Key, "AGY-SLOT-agy2"}},
+					{"id": "agy2-already-new", "chains": []string{nodes[0].Key, "AGY-SLOT-agy2"}},
+					{"id": "agy1-active", "chains": []string{nodes[0].Key, "AGY-SLOT-agy1"}},
+					{"id": "default-active", "chains": []string{nodes[1].Key, "AGY"}},
+				},
+			})
+			return
+		}
+		if strings.HasPrefix(r.URL.Path, "/connections/") && r.Method == http.MethodDelete {
+			closed = append(closed, strings.TrimPrefix(r.URL.Path, "/connections/"))
 			w.WriteHeader(204)
 			return
 		}
@@ -76,6 +97,16 @@ func TestSlotIsolationAndHotSwitch(t *testing.T) {
 	}
 	if reloads != 0 || selections["/proxies/AGY-SLOT-agy2"] != nodes[0].Key || e.Store.Selected() != nodes[0].Key {
 		t.Fatal("switch reloaded or changed default exit")
+	}
+	if !slices.Equal(closed, []string{"agy2-old"}) {
+		t.Fatalf("expected only agy2-old connection closed, got %v", closed)
+	}
+	closed = nil
+	if err := e.Core.Switch(nodes[0].Key); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(closed, []string{"default-active"}) {
+		t.Fatalf("expected only default-active connection closed on default switch, got %v", closed)
 	}
 	if slotNode(model.Slot{Node: "removed"}, nodes) != "REJECT" {
 		t.Fatal("missing node must fail closed")
@@ -103,5 +134,35 @@ func TestSlotIsolationAndHotSwitch(t *testing.T) {
 	}
 	if e.AssignSlots() == nil {
 		t.Fatal("unverified nodes assigned")
+	}
+}
+
+func TestCoreRequestReusesControllerConnection(t *testing.T) {
+	e := fixture(t)
+	var opened atomic.Int32
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"version":"test"}`))
+	}))
+	server.Config.ConnState = func(_ net.Conn, state http.ConnState) {
+		if state == http.StateNew {
+			opened.Add(1)
+		}
+	}
+	server.Start()
+	defer server.Close()
+	cfg, _ := e.Store.Config()
+	u, _ := url.Parse(server.URL)
+	cfg.ControllerPort, _ = strconv.Atoi(u.Port())
+	e.Store.SaveConfig(cfg)
+	for range 12 {
+		if !e.Core.Ready() {
+			t.Fatal("controller request failed")
+		}
+		if err := e.Core.Request(context.Background(), "/proxies/AGY", http.MethodPut, map[string]string{"name": "A"}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := opened.Load(); got != 1 {
+		t.Fatalf("expected controller client to reuse 1 TCP connection, opened %d", got)
 	}
 }

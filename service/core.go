@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 
@@ -21,10 +22,32 @@ import (
 )
 
 type Core struct {
-	Store  *model.Store
-	Mu     sync.Mutex
-	cancel context.CancelFunc
-	done   chan struct{}
+	Store      *model.Store
+	Mu         sync.Mutex
+	cancel     context.CancelFunc
+	done       chan struct{}
+	clientOnce sync.Once
+	httpClient *http.Client
+	transport  *http.Transport
+}
+
+func (c *Core) client() *http.Client {
+	c.clientOnce.Do(func() {
+		c.transport = &http.Transport{
+			Proxy:               nil,
+			MaxIdleConns:        4,
+			MaxIdleConnsPerHost: 4,
+			IdleConnTimeout:     30 * time.Second,
+		}
+		c.httpClient = &http.Client{Timeout: 10 * time.Second, Transport: c.transport}
+	})
+	return c.httpClient
+}
+
+func (c *Core) closeIdleConnections() {
+	if c.transport != nil {
+		c.transport.CloseIdleConnections()
+	}
 }
 
 func (c *Core) Request(ctx context.Context, path, method string, body any, result any) error {
@@ -43,12 +66,14 @@ func (c *Core) Request(ctx context.Context, path, method string, body any, resul
 	}
 	req.Header.Set("Authorization", "Bearer "+cfg.ControllerSecret)
 	req.Header.Set("Content-Type", "application/json")
-	client := &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{Proxy: nil}}
-	resp, err := client.Do(req)
+	resp, err := c.client().Do(req)
 	if err != nil {
 		return err
 	}
-	defer resp.Body.Close()
+	defer func() {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64*1024))
+		resp.Body.Close()
+	}()
 	if resp.StatusCode >= 400 {
 		return fmt.Errorf("proxy controller returned HTTP %d", resp.StatusCode)
 	}
@@ -56,6 +81,31 @@ func (c *Core) Request(ctx context.Context, path, method string, body any, resul
 		return json.NewDecoder(resp.Body).Decode(result)
 	}
 	return nil
+}
+
+// closeGroupConnections terminates active tunnels belonging to group that are still
+// pinned to a previous node so long-lived HTTP/2/gRPC clients reconnect on the new exit.
+func (c *Core) closeGroupConnections(group, keepNode string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	var snapshot struct {
+		Connections []struct {
+			ID     string   `json:"id"`
+			Chains []string `json:"chains"`
+		} `json:"connections"`
+	}
+	if err := c.Request(ctx, "/connections", "GET", nil, &snapshot); err != nil {
+		return
+	}
+	for _, conn := range snapshot.Connections {
+		if conn.ID == "" || !slices.Contains(conn.Chains, group) {
+			continue
+		}
+		if keepNode != "" && slices.Contains(conn.Chains, keepNode) {
+			continue
+		}
+		_ = c.Request(ctx, "/connections/"+url.PathEscape(conn.ID), "DELETE", nil, nil)
+	}
 }
 func (c *Core) Ready() bool {
 	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
@@ -240,6 +290,7 @@ func (c *Core) Start() error {
 func (c *Core) Stop() error {
 	c.Mu.Lock()
 	defer c.Mu.Unlock()
+	defer c.closeIdleConnections()
 	if c.cancel == nil {
 		if c.Ready() {
 			return fmt.Errorf("proxy is owned by a different process; stop its service first")
@@ -271,8 +322,10 @@ func (c *Core) Switch(key string) error {
 	if err := c.Save(); err != nil {
 		_ = c.Store.Select(previous)
 		_ = c.Request(context.Background(), "/proxies/AGY", "PUT", map[string]any{"name": previous}, nil)
+		c.closeGroupConnections("AGY", previous)
 		return err
 	}
+	c.closeGroupConnections("AGY", node.Key)
 	return nil
 }
 func (c *Core) Delay(ctx context.Context, node model.Node) (int, error) {
@@ -296,5 +349,6 @@ func (c *Core) restoreSelection() error {
 	if err := c.Request(context.Background(), "/proxies/AGY", "PUT", map[string]any{"name": selected}, nil); err != nil {
 		return err
 	}
+	c.closeGroupConnections("AGY", selected)
 	return c.restoreSlots()
 }
