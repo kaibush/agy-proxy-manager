@@ -125,7 +125,7 @@ func TestRemoteControlSeparatesProfilesAndPreservesConfiguration(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !strings.Contains(string(unit), "remote-control serve") || !strings.Contains(string(unit), "HOME="+home) || strings.Contains(string(unit), "fixture-secret-token") || strings.Contains(string(unit), "--session") {
+		if !strings.Contains(string(unit), "remote-control serve") || !strings.Contains(string(unit), "Environment="+quoteRemoteUnit("HOME="+home, false)) || strings.Contains(string(unit), "fixture-secret-token") || strings.Contains(string(unit), "--session") {
 			t.Fatalf("invalid daemon unit: %s", unit)
 		}
 		if strings.Contains(string(unit), "guacamole") || strings.Contains(string(unit), "PartOf=") {
@@ -209,7 +209,12 @@ func TestRemoteControlPreconditionsAndRollback(t *testing.T) {
 				target := filepath.Join(t.TempDir(), "shared")
 				os.MkdirAll(target, 0700)
 				os.Rename(filepath.Join(home, ".gemini", "config"), target+"-original")
-				os.Symlink(target, filepath.Join(home, ".gemini", "config"))
+				if err := os.Symlink(target, filepath.Join(home, ".gemini", "config")); err != nil {
+					if runtime.GOOS == "windows" {
+						t.Skip("Windows symlink privilege unavailable")
+					}
+					t.Fatal(err)
+				}
 			case "reload":
 				f.fail = "daemon-reload"
 			case "wrapper":

@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/kaibush/agy-proxy-manager/common"
@@ -28,25 +29,26 @@ type Core struct {
 	done       chan struct{}
 	clientOnce sync.Once
 	httpClient *http.Client
-	transport  *http.Transport
+	transport  atomic.Pointer[http.Transport]
 }
 
 func (c *Core) client() *http.Client {
 	c.clientOnce.Do(func() {
-		c.transport = &http.Transport{
+		tr := &http.Transport{
 			Proxy:               nil,
 			MaxIdleConns:        4,
 			MaxIdleConnsPerHost: 4,
 			IdleConnTimeout:     30 * time.Second,
 		}
-		c.httpClient = &http.Client{Timeout: 10 * time.Second, Transport: c.transport}
+		c.transport.Store(tr)
+		c.httpClient = &http.Client{Timeout: 10 * time.Second, Transport: tr}
 	})
 	return c.httpClient
 }
 
 func (c *Core) closeIdleConnections() {
-	if c.transport != nil {
-		c.transport.CloseIdleConnections()
+	if tr := c.transport.Load(); tr != nil {
+		tr.CloseIdleConnections()
 	}
 }
 

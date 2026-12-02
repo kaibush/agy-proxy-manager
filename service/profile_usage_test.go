@@ -57,3 +57,12 @@ func TestLocalUsageCanonicalRecordsAndDeduplication(t *testing.T) {
 		t.Fatal("empty profile reported as measured")
 	}
 }
+
+func TestSQLiteReadOnlyURIFormatting(t *testing.T) {
+	if got := sqliteReadOnlyURI("/tmp/agy profile/one.db"); got != "file:///tmp/agy%20profile/one.db?mode=ro&_pragma=busy_timeout(1000)" {
+		t.Fatalf("unexpected unix uri: %s", got)
+	}
+	if got := sqliteReadOnlyURI(`C:\Users\RUNNER~1\AppData\Local\Temp\one.db`); got != "file:///C:/Users/RUNNER~1/AppData/Local/Temp/one.db?mode=ro&_pragma=busy_timeout(1000)" {
+		t.Fatalf("unexpected windows uri: %s", got)
+	}
+}

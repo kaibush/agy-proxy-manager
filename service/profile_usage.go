@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"google.golang.org/protobuf/encoding/protowire"
@@ -124,6 +125,14 @@ func generatorUsage(data []byte) ([]byte, error) {
 	})
 	return usage, err
 }
+func sqliteReadOnlyURI(file string) string {
+	uriPath := strings.ReplaceAll(file, "\\", "/")
+	if !strings.HasPrefix(uriPath, "/") {
+		uriPath = "/" + uriPath
+	}
+	return "file://" + (&url.URL{Path: uriPath, RawQuery: "mode=ro&_pragma=busy_timeout(1000)"}).String()
+}
+
 func scanUsage(ctx context.Context, name, dir string) ProfileUsage {
 	out := ProfileUsage{Name: name, Status: "available", CheckedAt: time.Now().UTC()}
 	entries, err := os.ReadDir(dir)
@@ -138,8 +147,7 @@ func scanUsage(ctx context.Context, name, dir string) ProfileUsage {
 		}
 		out.Files++
 		file := filepath.Join(dir, entry.Name())
-		dsn := url.URL{Scheme: "file", Path: file, RawQuery: "mode=ro&_pragma=busy_timeout(1000)"}
-		db, err := sql.Open("sqlite", dsn.String())
+		db, err := sql.Open("sqlite", sqliteReadOnlyURI(file))
 		if err != nil {
 			out.Errors++
 			continue

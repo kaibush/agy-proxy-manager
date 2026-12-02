@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -43,6 +44,9 @@ func TestReadProfileAccountExtractsMetadataWithoutSecrets(t *testing.T) {
 }
 
 func TestProfileProcessesExcludeUpdaterAndSeparateHomes(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Linux /proc symlink fixture")
+	}
 	root := t.TempDir()
 	fixtures := []struct{ id, args, home, proxy string }{
 		{"101", "agy\x00--print\x00hello\x00", "/profiles/agy1", "http://127.0.0.1:7901"},
